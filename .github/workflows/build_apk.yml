@@ -5,9 +5,14 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -18,12 +23,23 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
+
+      - name: Cache pub & Gradle wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            ~/.gradle/wrapper/dists
+          key: ${{ runner.os }}-flutter-gradle-${{ hashFiles('**/pubspec.lock', '**/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-flutter-gradle-
 
       - name: Create missing platform files (Android)
         run: |
@@ -42,8 +58,21 @@ jobs:
             echo "Warning: assets/icon/app_icon.jpg not found, skipping icon generation."
           fi
 
-      - name: Build Release APK
-        run: flutter build apk --release
+      - name: Build Release APK (with retry on transient 429/network)
+        run: |
+          set -e
+          attempt=1
+          max_attempts=3
+          until flutter build apk --release --no-pub; do
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              echo "Build failed after $max_attempts attempts."
+              exit 1
+            fi
+            sleep_seconds=$((attempt * 30))
+            echo "Attempt $attempt failed (possible rate limit/network). Retrying in ${sleep_seconds}s..."
+            attempt=$((attempt + 1))
+            sleep "$sleep_seconds"
+          done
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
