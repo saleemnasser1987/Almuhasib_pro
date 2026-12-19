@@ -22,7 +22,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
 
   final List<PurchaseItemInput> _items = [];
   List<Product> _products = [];
-  List> _suppliers = [];
+  List<Map<String, dynamic>> _suppliers = [];
   int? _selectedSupplierId;
   String _selectedSupplierName = 'مورد نقدي';
   String _invoiceNumber = 'PUR-5000';
