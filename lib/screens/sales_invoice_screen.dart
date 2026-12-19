@@ -22,7 +22,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
 
   final List<SaleItemInput> _invoiceItems = [];
   List<Product> _availableProducts = [];
-  List> _customers = [];
+  List<Map<String, dynamic>> _customers = [];
   int? _selectedCustomerId;
   String _selectedCustomerName = 'عميل نقدي';
   String _invoiceNumber = 'INV-10000';
