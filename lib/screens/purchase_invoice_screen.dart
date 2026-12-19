@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import '../core/database/app_database.dart';
+import '../models/product.dart';
+import '../models/purchase_invoice.dart';
+import '../repositories/products_repository.dart';
+import '../repositories/purchases_repository.dart';
 import '../theme/app_theme.dart';
-import '../services/local_db.dart';
 
 class PurchaseInvoiceScreen extends StatefulWidget {
   const PurchaseInvoiceScreen({super.key});
@@ -10,12 +15,19 @@ class PurchaseInvoiceScreen extends StatefulWidget {
 }
 
 class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
-  final List<Map<String, dynamic>> _items = [];
-  List<Map<String, dynamic>> _products = [];
-  List<Map<String, dynamic>> _suppliers = [];
-  String? _selectedSupplierId;
+  final _productsRepo = ProductsRepository();
+  final _purchasesRepo = PurchasesRepository();
+  final _discountCtrl = TextEditingController(text: '0');
+  final _paidCtrl = TextEditingController();
+
+  final List<PurchaseItemInput> _items = [];
+  List<Product> _products = [];
+  List> _suppliers = [];
+  int? _selectedSupplierId;
   String _selectedSupplierName = 'مورد نقدي';
-  String _invoiceNumber = '5000';
+  String _invoiceNumber = 'PUR-5000';
+  bool _paidTouched = false;
+  bool _submitting = false;
 
   @override
   void initState() {
@@ -23,26 +35,83 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _discountCtrl.dispose();
+    _paidCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final p = await LocalDB.getProducts();
-    final s = await LocalDB.getSuppliers();
-    final nextNum = await LocalDB.getNextPurchaseNumber();
+    final db = await AppDatabase.instance.database;
+    final products = await _productsRepo.getAll(includeInactive: false);
+    final suppliers = await db.query(
+      'suppliers',
+      columns: ['id', 'name'],
+      where: 'active = 1',
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+    final countRows = await db.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM purchases');
+    final nextId = (countRows.first['next_id'] as int?) ?? 1;
+
     if (!mounted) return;
     setState(() {
-      _products = p;
-      _suppliers = s;
-      _invoiceNumber = nextNum;
+      _products = products;
+      _suppliers = suppliers;
+      _invoiceNumber = 'PUR-${5000 + nextId}';
     });
   }
 
-  double get _total => _items.fold(
-        0,
-        (sum, e) => sum + ((e['buyPrice'] as num).toDouble() * (e['qty'] as num).toDouble()),
-      );
+  int get _subTotalMinor => _items.fold<int>(0, (sum, e) => sum + e.lineTotalMinor);
+
+  int get _discountMinor {
+    final raw = double.tryParse(_discountCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    if (raw <= 0) return 0;
+    return (raw * 100).round().clamp(0, _subTotalMinor);
+  }
+
+  int get _totalMinor => (_subTotalMinor - _discountMinor).clamp(0, 1 << 50);
+
+  int get _paidMinor {
+    if (!_paidTouched) return _totalMinor;
+    final raw = double.tryParse(_paidCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    return (raw * 100).round().clamp(0, _totalMinor);
+  }
+
+  String _fmtMinor(int minor) => (minor / 100).toStringAsFixed(2);
+  String _fmtMilli(int milli) => (milli / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+
+  void _addProduct(Product product, int qtyMilli) {
+    final idx = _items.indexWhere((e) => e.productId == product.id);
+    setState(() {
+      if (idx >= 0) {
+        final existing = _items[idx];
+        _items[idx] = PurchaseItemInput(
+          productId: existing.productId,
+          description: existing.description,
+          qtyMilli: existing.qtyMilli + qtyMilli,
+          unitCostMinor: existing.unitCostMinor,
+        );
+      } else {
+        _items.add(
+          PurchaseItemInput(
+            productId: product.id!,
+            description: product.name,
+            qtyMilli: qtyMilli,
+            unitCostMinor: product.buyPriceMinor,
+          ),
+        );
+      }
+      if (!_paidTouched) {
+        _paidCtrl.text = _fmtMinor(_totalMinor);
+      }
+    });
+  }
 
   Future<void> _pickProduct() async {
     await _load();
     if (!mounted) return;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.cardDark,
@@ -50,25 +119,19 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         if (_products.isEmpty) {
           return const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: Text('لا توجد أصناف مسجلة بعد')),
+            child: Center(child: Text('لا توجد أصناف نشطة')),
           );
         }
         return ListView.builder(
           itemCount: _products.length,
           itemBuilder: (_, i) {
-            final prod = _products[i];
+            final p = _products[i];
             return ListTile(
-              title: Text(prod['name'] ?? ''),
-              subtitle: Text('سعر الشراء: ${prod['buyPrice'] ?? 0} ر.ي'),
+              title: Text(p.name),
+              subtitle: Text('تكلفة حالية: ${_fmtMinor(p.buyPriceMinor)} | رصيد: ${_fmtMilli(p.stockMilli)}'),
               onTap: () {
-                setState(() {
-                  _items.add({
-                    'name': prod['name'],
-                    'buyPrice': ((prod['buyPrice'] ?? 0) as num).toDouble(),
-                    'qty': 1.0,
-                  });
-                });
                 Navigator.pop(ctx);
+                _addProduct(p, 1000);
               },
             );
           },
@@ -77,116 +140,160 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     );
   }
 
-  Future<void> _completePurchase() async {
+  Future<void> _postPurchase() async {
+    if (_submitting) return;
     if (_items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أضف أصنافاً أولاً')),
-      );
+      _showSnack('أضف صنفاً واحداً على الأقل قبل اعتماد الفاتورة.');
       return;
     }
 
-    await LocalDB.addPurchase({
-      'supplierId': _selectedSupplierId ?? '',
-      'supplierName': _selectedSupplierName,
-      'items': List<Map<String, dynamic>>.from(_items),
-      'total': _total,
-      'paid': _total,
-      'remaining': 0.0,
-    });
+    setState(() => _submitting = true);
+    try {
+      final result = await _purchasesRepo.postPurchase(
+        PurchaseInvoiceDraft(
+          invoiceNumber: _invoiceNumber,
+          supplierId: _selectedSupplierId,
+          discountMinor: _discountMinor,
+          paidMinor: _paidMinor,
+          items: List<PurchaseItemInput>.from(_items),
+        ),
+      );
+      if (!mounted) return;
+      _showSnack('تم اعتماد المشتريات #${result.purchaseId} وترحيل القيد #${result.journalEntryId}.');
+      setState(() {
+        _items.clear();
+        _discountCtrl.text = '0';
+        _paidCtrl.clear();
+        _paidTouched = false;
+      });
+      await _load();
+    } on DatabaseException catch (e) {
+      if (!mounted) return;
+      _showSnack(
+        e.isUniqueConstraintError()
+            ? 'رقم الفاتورة مستخدم مسبقاً.'
+            : 'تعذر اعتماد فاتورة المشتريات.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('تعذر اعتماد الفاتورة: $e');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تم إتمام عملية الشراء وتحديث المخزن والصندوق')),
-    );
-    setState(() => _items.clear());
-    await _load();
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('فاتورة مشتريات  |  $_invoiceNumber')),
+      appBar: AppBar(title: Text('فاتورة مشتريات — $_invoiceNumber')),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
             child: Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<String?>(
+                  child: DropdownButtonFormField<int?>(
                     value: _selectedSupplierId,
-                    dropdownColor: AppTheme.cardDark,
-                    decoration: const InputDecoration(
-                      hintText: 'اختر المورد',
-                      contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    ),
+                    decoration: const InputDecoration(labelText: 'المورد'),
                     items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('مورد نقدي', style: TextStyle(color: Colors.white)),
-                      ),
+                      const DropdownMenuItem<int?>(value: null, child: Text('مورد نقدي')),
                       ..._suppliers.map(
-                        (s) => DropdownMenuItem<String?>(
-                          value: s['id'].toString(),
-                          child: Text(s['name'].toString(), style: const TextStyle(color: Colors.white)),
+                        (s) => DropdownMenuItem<int?>(
+                          value: s['id'] as int,
+                          child: Text((s['name'] as String?) ?? ''),
                         ),
                       ),
                     ],
                     onChanged: (val) {
+                      final match = _suppliers.where((s) => s['id'] == val).toList();
                       setState(() {
                         _selectedSupplierId = val;
-                        if (val == null) {
-                          _selectedSupplierName = 'مورد نقدي';
-                        } else {
-                          final found = _suppliers.firstWhere((e) => e['id'].toString() == val);
-                          _selectedSupplierName = found['name'].toString();
-                        }
+                        _selectedSupplierName =
+                            match.isEmpty ? 'مورد نقدي' : (match.first['name'] as String);
                       });
                     },
                   ),
                 ),
                 const SizedBox(width: 8),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentBlue),
+                FilledButton.icon(
                   onPressed: _pickProduct,
-                  child: const Text('+ صنف', style: TextStyle(color: Colors.white)),
+                  icon: const Icon(Icons.add),
+                  label: const Text('صنف'),
                 ),
               ],
             ),
           ),
           Expanded(
             child: _items.isEmpty
-                ? const Center(child: Text('أضف أصنافاً لفاتورة المشتريات'))
-                : ListView.builder(
+                ? Center(child: Text('لا توجد بنود — $_selectedSupplierName'))
+                : ListView.separated(
                     itemCount: _items.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (_, i) {
-                      final it = _items[i];
+                      final item = _items[i];
                       return ListTile(
-                        title: Text(it['name'].toString()),
-                        subtitle: Text('الكمية: ${it['qty']} × ${it['buyPrice']} ر.ي'),
-                        trailing: Text('${((it['qty'] as num) * (it['buyPrice'] as num)).toStringAsFixed(0)} ر.ي'),
+                        title: Text(item.description),
+                        subtitle: Text(
+                          'كمية: ${_fmtMilli(item.qtyMilli)} × ${_fmtMinor(item.unitCostMinor)}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_fmtMinor(item.lineTotalMinor)),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () => setState(() => _items.removeAt(i)),
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(14),
+          Container(
+            color: AppTheme.cardDark,
+            padding: const EdgeInsets.all(12),
             child: Column(
               children: [
-                Text('الإجمالي: ${_total.toStringAsFixed(0)} ر.ي',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.accentBlue,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _discountCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'الخصم'),
+                        onChanged: (_) => setState(() {}),
+                      ),
                     ),
-                    onPressed: _completePurchase,
-                    child: const Text('إتمام عملية الشراء',
-                        style: TextStyle(color: Colors.white, fontSize: 16)),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _paidCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(labelText: 'المدفوع (${_fmtMinor(_paidMinor)})'),
+                        onChanged: (_) {
+                          _paidTouched = true;
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('الإجمالي: ${_fmtMinor(_totalMinor)}'),
+                    FilledButton(
+                      onPressed: _submitting ? null : _postPurchase,
+                      child: Text(_submitting ? 'جاري الاعتماد...' : 'اعتماد الفاتورة'),
+                    ),
+                  ],
                 ),
               ],
             ),
