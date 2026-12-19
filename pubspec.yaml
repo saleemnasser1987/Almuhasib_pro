@@ -1,0 +1,46 @@
+name: almuhasib_pro
+description: AlmuhasibPro - تطبيق محاسبي وإدارة مبيعات ومخزون وصيانة متكامل.
+publish_to: 'none'
+version: 1.0.0+2
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # الحزم الأساسية الظاهرة في التطبيق
+  flex_color_picker: ^3.6.0
+  fl_country_code_picker: ^0.1.9+1
+  wakelock_plus: ^1.2.8
+  shared_preferences: ^2.3.2
+  intl: ^0.20.3
+  # الطباعة والـ PDF
+  pdf: ^3.11.1
+  printing: ^5.13.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/app_icon.jpg"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/Cairo-Regular.ttf
+    - assets/fonts/Cairo-Bold.ttf
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-Regular.ttf
+        - asset: assets/fonts/Cairo-Bold.ttf
+          weight: 700
