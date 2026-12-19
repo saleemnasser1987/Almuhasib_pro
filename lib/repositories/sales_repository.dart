@@ -241,7 +241,7 @@ class SalesRepository {
     }
   }
 
-  Future<void> _ensureDefaultAccounts(Transaction txn) async {
+  Future<Map<String, int>> _ensureDefaultAccounts(Transaction txn) async {
     const defaults = [
       ('1010', 'الصندوق', 'asset', 'cash'),
       ('1120', 'العملاء', 'asset', 'ar'),
