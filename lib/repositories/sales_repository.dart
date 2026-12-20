@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
+import '../core/database/chart_of_accounts.dart';
 import '../models/sale_invoice.dart';
 
 class InsufficientStockException implements Exception {
@@ -21,7 +22,8 @@ class InsufficientStockException implements Exception {
 class SalesRepository {
   final AppDatabase _db;
 
-  SalesRepository({AppDatabase? database}) : _db = database ?? AppDatabase.instance;
+  SalesRepository({AppDatabase? database})
+      : _db = database ?? AppDatabase.instance;
 
   /// يعتمد فاتورة البيع داخل معاملة SQLite واحدة:
   /// الفاتورة، البنود، المخزون، حركات المخزون، الصندوق، والقيود المحاسبية.
@@ -53,7 +55,9 @@ class SalesRepository {
 
       for (final item in draft.items) {
         if (item.qtyMilli <= 0 || item.unitPriceMinor < 0) {
-          throw ArgumentError('Invalid item quantity or price for product ${item.productId}');
+          throw ArgumentError(
+            'Invalid item quantity or price for product ${item.productId}',
+          );
         }
 
         final prodRows = await txn.query(
@@ -178,7 +182,7 @@ class SalesRepository {
       }
 
       // 6) تهيئة الحسابات الأساسية وإنشاء القيد المحاسبي المتوازن
-      final accountIds = await _ensureDefaultAccounts(txn);
+      final accountsByCode = await ChartOfAccounts.ensureDefaults(txn);
       final entryId = await txn.insert(
         'journal_entries',
         {
@@ -190,23 +194,43 @@ class SalesRepository {
 
       final lines = <_JournalLineDraft>[
         if (draft.paidMinor > 0)
-          _JournalLineDraft(accountId: accountIds['cash']!, debitMinor: draft.paidMinor),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.cashCode]!,
+            debitMinor: draft.paidMinor,
+          ),
         if (receivableMinor > 0)
-          _JournalLineDraft(accountId: accountIds['ar']!, debitMinor: receivableMinor),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.accountsReceivableCode]!,
+            debitMinor: receivableMinor,
+          ),
         if (draft.discountMinor > 0)
-          _JournalLineDraft(accountId: accountIds['discount']!, debitMinor: draft.discountMinor),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.salesDiscountCode]!,
+            debitMinor: draft.discountMinor,
+          ),
         if (subtotalMinor > 0)
-          _JournalLineDraft(accountId: accountIds['sales']!, creditMinor: subtotalMinor),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.salesRevenueCode]!,
+            creditMinor: subtotalMinor,
+          ),
         if (totalCogsMinor > 0) ...[
-          _JournalLineDraft(accountId: accountIds['cogs']!, debitMinor: totalCogsMinor),
-          _JournalLineDraft(accountId: accountIds['inventory']!, creditMinor: totalCogsMinor),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.cogsCode]!,
+            debitMinor: totalCogsMinor,
+          ),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.inventoryCode]!,
+            creditMinor: totalCogsMinor,
+          ),
         ],
       ];
 
       final totalDebit = lines.fold<int>(0, (sum, l) => sum + l.debitMinor);
       final totalCredit = lines.fold<int>(0, (sum, l) => sum + l.creditMinor);
       if (totalDebit != totalCredit) {
-        throw StateError('Unbalanced journal entry: debit=$totalDebit, credit=$totalCredit');
+        throw StateError(
+          'Unbalanced journal entry: debit=$totalDebit, credit=$totalCredit',
+        );
       }
 
       for (final line in lines) {
@@ -239,35 +263,6 @@ class SalesRepository {
     if (draft.discountMinor < 0) {
       throw ArgumentError('Discount cannot be negative.');
     }
-  }
-
-  Future<Map<String, int>> _ensureDefaultAccounts(Transaction txn) async {
-    const defaults = [
-      ('1010', 'الصندوق', 'asset', 'cash'),
-      ('1120', 'العملاء', 'asset', 'ar'),
-      ('1200', 'المخزون', 'asset', 'inventory'),
-      ('4010', 'إيرادات المبيعات', 'income', 'sales'),
-      ('5010', 'تكلفة البضاعة المباعة', 'expense', 'cogs'),
-      ('5020', 'خصم مسموح به', 'expense', 'discount'),
-    ];
-
-    final map = <String, int>{};
-    for (final (code, name, type, key) in defaults) {
-      await txn.insert(
-        'accounts',
-        {'code': code, 'name': name, 'account_type': type},
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-      final rows = await txn.query(
-        'accounts',
-        columns: ['id'],
-        where: 'code = ?',
-        whereArgs: [code],
-        limit: 1,
-      );
-      map[key] = rows.first['id'] as int;
-    }
-    return map;
   }
 }
 
