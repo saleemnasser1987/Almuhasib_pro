@@ -86,6 +86,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final value = ctrl.text.trim();
     ctrl.dispose();
     if (ok == true && value.isNotEmpty) {
+      if (!mounted) return;
       setState(() => _config[keyName] = value);
       await _saveConfig();
     }
@@ -163,6 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'expenses': await LocalDB.getExpenses(),
         };
         await prefs.setString('local_backup_snapshot_v1', jsonEncode(snapshot));
+        if (!mounted) return;
         setState(() => _config['lastBackup'] = DateTime.now().toIso8601String().substring(0, 16));
         await _saveConfig();
         if (!mounted) return;
@@ -187,9 +189,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         );
-        if (ok == true && mounted) {
+        if (ok == true) {
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString('last_annual_closing', DateTime.now().toIso8601String());
+          if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('تم تسجيل الإقفال السنوي بنجاح')),
           );
