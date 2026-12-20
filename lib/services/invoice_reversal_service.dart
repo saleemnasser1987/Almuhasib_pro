@@ -30,23 +30,6 @@ class InvoiceReversalService {
       final invoiceNumber = sale['invoice_number'] as String;
       final paidMinor = (sale['paid_minor'] as int?) ?? 0;
 
-      // التحقق من توفر رصيد الصندوق قبل عكس المقبوضات
-      if (paidMinor > 0) {
-        final balRows = await txn.rawQuery('''
-          SELECT COALESCE(
-            SUM(CASE WHEN direction = 'in' THEN amount_minor ELSE -amount_minor END),
-            0
-          ) AS balance_minor
-          FROM cash_transactions
-        ''');
-        final balanceMinor = (balRows.first['balance_minor'] as int?) ?? 0;
-        if (balanceMinor < paidMinor) {
-          throw StateError(
-            'Insufficient cash balance to void sale #$saleId: $balanceMinor < $paidMinor',
-          );
-        }
-      }
-
       // 1) تحديث حالة الفاتورة إلى void
       await txn.update(
         'sales',
