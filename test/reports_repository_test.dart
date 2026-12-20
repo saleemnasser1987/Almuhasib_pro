@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:almuhasib_pro/core/database/app_database.dart';
 import 'package:almuhasib_pro/models/purchase_invoice.dart';
@@ -108,22 +107,6 @@ void main() {
     });
 
     test('getCashLedger computes running balance per row', () async {
-      await salesRepo.postSale(
-        SaleInvoiceDraft(
-          invoiceNumber: 'REP-S2',
-          customerId: customerId,
-          paidMinor: 0,
-          items: [],
-        ),
-      ).catchError((_) => const PostedSaleResult(
-            saleId: 0,
-            journalEntryId: 0,
-            subtotalMinor: 0,
-            discountMinor: 0,
-            totalMinor: 0,
-            paidMinor: 0,
-          ));
-
       await db.insert('cash_transactions', {
         'direction': 'in',
         'amount_minor': 5000,
