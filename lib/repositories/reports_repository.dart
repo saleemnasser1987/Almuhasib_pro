@@ -143,7 +143,7 @@ class ReportsRepository {
   }
 
   /// قائمة الفواتير حسب النوع مع استبعاد المسودات والملغاة افتراضياً.
-  Future<List>> getPostedSales() async {
+  Future<List<Map<String, dynamic>>> getPostedSales() async {
     final db = await _db.database;
     return db.query(
       'sales',
@@ -152,7 +152,7 @@ class ReportsRepository {
     );
   }
 
-  Future<List>> getPostedPurchases() async {
+  Future<List<Map<String, dynamic>>> getPostedPurchases() async {
     final db = await _db.database;
     return db.query(
       'purchases',
