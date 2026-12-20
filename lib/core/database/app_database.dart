@@ -7,6 +7,8 @@ import 'package:sqflite/sqflite.dart';
 
 class AppDatabase {
   AppDatabase._();
+  AppDatabase.forTesting(Database database) : _database = database;
+
   static final AppDatabase instance = AppDatabase._();
   static const int schemaVersion = 1;
   static const String fileName = 'almuhasib_pro.db';
@@ -20,6 +22,24 @@ class AppDatabase {
       _database = db;
       return db;
     }).whenComplete(() => _opening = null);
+  }
+
+  static Future<AppDatabase> openInMemoryForTesting() async {
+    final db = await openDatabase(
+      inMemoryDatabasePath,
+      version: schemaVersion,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onCreate: (db, version) async {
+        final batch = db.batch();
+        for (final statement in _schemaV1) {
+          batch.execute(statement);
+        }
+        await batch.commit(noResult: true);
+      },
+    );
+    return AppDatabase.forTesting(db);
   }
 
   Future<Database> _open() async {
