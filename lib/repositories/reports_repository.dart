@@ -260,6 +260,7 @@ class ReportsRepository {
         SELECT
           c.id,
           c.name,
+          MAX(s.created_at) AS last_date,
           COUNT(s.id) AS invoice_count,
           COALESCE(SUM(s.total_minor), 0) AS total_minor
         FROM customers c
@@ -272,6 +273,7 @@ class ReportsRepository {
         SELECT
           sup.id,
           sup.name,
+          MAX(p.created_at) AS last_date,
           COUNT(p.id) AS invoice_count,
           COALESCE(SUM(p.total_minor), 0) AS total_minor
         FROM suppliers sup
