@@ -846,7 +846,10 @@ class _PartyMovementReportPageState extends State<_PartyMovementReportPage> {
   @override
   Widget build(BuildContext context) {
     final q = _searchCtrl.text.trim().toLowerCase();
-    final filtered = _rows.where((r) => q.isEmpty || (r['name'] ?? '').toString().toLowerCase().contains(q)).toList()
+    final filtered = _rows
+        .where((r) => _inPeriodForReports(r['last_date'], _period, _customRange))
+        .where((r) => q.isEmpty || (r['name'] ?? '').toString().toLowerCase().contains(q))
+        .toList()
       ..sort((a, b) {
         final ca = (a['invoice_count'] as int?) ?? 0;
         final cb = (b['invoice_count'] as int?) ?? 0;
