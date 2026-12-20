@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
+import '../core/database/chart_of_accounts.dart';
 import '../models/purchase_invoice.dart';
 
 class PurchasesRepository {
@@ -140,7 +141,7 @@ class PurchasesRepository {
       }
 
       // 6) تهيئة الحسابات الأساسية وإنشاء القيد المحاسبي المتوازن
-      final accountIds = await _ensureDefaultAccounts(txn);
+      final accountsByCode = await ChartOfAccounts.ensureDefaults(txn);
       final entryId = await txn.insert(
         'journal_entries',
         {
@@ -152,11 +153,20 @@ class PurchasesRepository {
 
       final lines = <_JournalLineDraft>[
         if (totalMinor > 0)
-          _JournalLineDraft(accountId: accountIds['inventory']!, debitMinor: totalMinor),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.inventoryCode]!,
+            debitMinor: totalMinor,
+          ),
         if (draft.paidMinor > 0)
-          _JournalLineDraft(accountId: accountIds['cash']!, creditMinor: draft.paidMinor),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.cashCode]!,
+            creditMinor: draft.paidMinor,
+          ),
         if (payableMinor > 0)
-          _JournalLineDraft(accountId: accountIds['ap']!, creditMinor: payableMinor),
+          _JournalLineDraft(
+            accountId: accountsByCode[ChartOfAccounts.accountsPayableCode]!,
+            creditMinor: payableMinor,
+          ),
       ];
 
       final totalDebit = lines.fold<int>(0, (sum, l) => sum + l.debitMinor);
@@ -197,32 +207,6 @@ class PurchasesRepository {
     if (draft.discountMinor < 0) {
       throw ArgumentError('Discount cannot be negative.');
     }
-  }
-
-  Future<Map<String, int>> _ensureDefaultAccounts(Transaction txn) async {
-    const defaults = [
-      ('1010', 'الصندوق', 'asset', 'cash'),
-      ('1200', 'المخزون', 'asset', 'inventory'),
-      ('2010', 'الموردون', 'liability', 'ap'),
-    ];
-
-    final map = <String, int>{};
-    for (final (code, name, type, key) in defaults) {
-      await txn.insert(
-        'accounts',
-        {'code': code, 'name': name, 'account_type': type},
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-      final rows = await txn.query(
-        'accounts',
-        columns: ['id'],
-        where: 'code = ?',
-        whereArgs: [code],
-        limit: 1,
-      );
-      map[key] = rows.first['id'] as int;
-    }
-    return map;
   }
 }
 
