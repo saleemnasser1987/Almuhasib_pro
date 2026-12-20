@@ -1078,7 +1078,17 @@ class _PartyProfitPurchasePageState extends State<_PartyProfitPurchasePage> {
   @override
   Widget build(BuildContext context) {
     final q = _searchCtrl.text.trim().toLowerCase();
-    final matched = q.isEmpty ? <Map<String, Object?>>[] : _rows.where((r) => (r['name'] ?? '').toString().toLowerCase().contains(q)).toList();
+    final range = _customRange;
+    final matched = q.isEmpty
+        ? <Map<String, Object?>>[]
+        : _rows.where((r) {
+            final nameMatch = (r['name'] ?? '').toString().toLowerCase().contains(q);
+            if (!nameMatch) return false;
+            if (_period == 'custom' && range != null) {
+              return _inPeriodForReports(r['last_date'], 'custom', range);
+            }
+            return true;
+          }).toList();
 
     int totalMinor = 0, count = 0;
     for (final r in matched) {
@@ -1119,15 +1129,24 @@ class _EmployeesMovementPage extends StatefulWidget {
 class _EmployeesMovementPageState extends State<_EmployeesMovementPage> {
   final _searchCtrl = TextEditingController();
   String _period = 'all';
+  DateTimeRange? _customRange;
   bool _moreActive = true;
 
   Future<void> _pickCustom() async {
     final picked = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime(2100));
-    if (picked != null && mounted) setState(() => _period = 'custom');
+    if (picked != null && mounted) {
+      setState(() {
+        _customRange = picked;
+        _period = 'custom';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final customRangeText = _customRange == null
+        ? ''
+        : ' (${ReportsScreen._fmtDate(_customRange!.start.toIso8601String())} - ${ReportsScreen._fmtDate(_customRange!.end.toIso8601String())})';
     return Scaffold(
       appBar: AppBar(title: const Text('تقرير بحركة الموظفين')),
       body: Column(
@@ -1154,7 +1173,14 @@ class _EmployeesMovementPageState extends State<_EmployeesMovementPage> {
               ],
             ),
           ),
-          const Expanded(child: Center(child: Text('لا توجد بيانات', style: TextStyle(color: Colors.white60, fontSize: 15)))),
+          Expanded(
+            child: Center(
+              child: Text(
+                'لا توجد بيانات$customRangeText',
+                style: const TextStyle(color: Colors.white60, fontSize: 15),
+              ),
+            ),
+          ),
         ],
       ),
     );
