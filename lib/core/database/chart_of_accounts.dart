@@ -24,7 +24,7 @@ class ChartOfAccounts {
   ];
 
   /// يضمن وجود الحسابات الافتراضية ويعيد خريطة: code -> id.
-  static Future> ensureDefaults(Transaction txn) async {
+  static Future<Map<String, int>> ensureDefaults(Transaction txn) async {
     final ids = <String, int>{};
     for (final (code, name, type) in defaultAccounts) {
       await txn.insert(
