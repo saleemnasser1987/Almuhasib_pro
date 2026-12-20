@@ -3,6 +3,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../repositories/reports_repository.dart';
 import '../theme/app_theme.dart';
 import '../services/local_db.dart';
 
@@ -30,6 +31,16 @@ bool _inPeriodForReports(dynamic iso, String period, DateTimeRange? customRange)
     return !dt.isBefore(start) && !dt.isAfter(end);
   }
   return true;
+}
+
+String _fmtMinor(int minor, {int decimals = 2}) {
+  final neg = minor < 0;
+  final absVal = minor.abs();
+  final factor = decimals == 2 ? 100 : 1;
+  final whole = absVal ~/ factor;
+  if (decimals == 0) return '${neg ? '-' : ''}$whole';
+  final frac = (absVal % factor).toString().padLeft(decimals, '0');
+  return '${neg ? '-' : ''}$whole.$frac';
 }
 
 class ReportsScreen extends StatelessWidget {
@@ -464,7 +475,7 @@ class _StatTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: AppTheme.accentBlue.withOpacity(0.85),
+        color: AppTheme.accentBlue.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -520,7 +531,7 @@ class _InvoicesSummaryReportPageState extends State<_InvoicesSummaryReportPage> 
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _customRange = picked;
         _period = 'custom';
@@ -561,7 +572,7 @@ class _InvoicesSummaryReportPageState extends State<_InvoicesSummaryReportPage> 
       }
     }
 
-    final helper = const ReportsScreen();
+    const helper = ReportsScreen();
 
     return Scaffold(
       appBar: AppBar(
@@ -715,7 +726,7 @@ class _InvoicesListReportPageState extends State<_InvoicesListReportPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _customRange = picked;
         _period = 'custom';
@@ -737,7 +748,7 @@ class _InvoicesListReportPageState extends State<_InvoicesListReportPage> {
     }).toList();
 
     final sumTotal = filtered.fold<double>(0, (s, e) => s + ((e['total'] ?? 0) as num).toDouble());
-    final helper = const ReportsScreen();
+    const helper = ReportsScreen();
 
     return Scaffold(
       appBar: AppBar(
@@ -856,7 +867,7 @@ class _InvoicesBodyList extends StatelessWidget {
     if (items.isEmpty) {
       return const Center(child: Text('لا توجد فواتير', style: TextStyle(color: Colors.white60, fontSize: 15)));
     }
-    final helper = const ReportsScreen();
+    const helper = ReportsScreen();
     return ListView.separated(
       padding: const EdgeInsets.all(10),
       itemCount: items.length,
@@ -894,7 +905,7 @@ class _ProductSalesReportPageState extends State<_ProductSalesReportPage> {
   final _searchCtrl = TextEditingController();
   String _period = 'all';
   DateTimeRange? _customRange;
-  String _sortMode = 'most'; // most | least | detailed
+  String _sortMode = 'most';
   List<Map<String, dynamic>> _sales = [];
   bool _loading = true;
 
@@ -919,7 +930,7 @@ class _ProductSalesReportPageState extends State<_ProductSalesReportPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _customRange = picked;
         _period = 'custom';
@@ -947,8 +958,8 @@ class _ProductSalesReportPageState extends State<_ProductSalesReportPage> {
     }
 
     final q = _searchCtrl.text.trim().toLowerCase();
-    var entries = qtyByName.entries.where((e) => q.isEmpty || e.key.toLowerCase().contains(q)).toList();
-    entries.sort((a, b) => _sortMode == 'least' ? a.value.compareTo(b.value) : b.value.compareTo(a.value));
+    final entries = qtyByName.entries.where((e) => q.isEmpty || e.key.toLowerCase().contains(q)).toList()
+      ..sort((a, b) => _sortMode == 'least' ? a.value.compareTo(b.value) : b.value.compareTo(a.value));
 
     return Scaffold(
       appBar: AppBar(title: const Text('مبيعات الأصناف')),
@@ -1053,7 +1064,7 @@ class _PartyMovementReportPageState extends State<_PartyMovementReportPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _customRange = picked;
         _period = 'custom';
@@ -1077,10 +1088,10 @@ class _PartyMovementReportPageState extends State<_PartyMovementReportPage> {
     }
 
     final q = _searchCtrl.text.trim().toLowerCase();
-    var rows = counts.entries
+    final rows = counts.entries
         .where((e) => e.key.isNotEmpty && (q.isEmpty || e.key.toLowerCase().contains(q)) && e.value > 0)
-        .toList();
-    rows.sort((a, b) => _moreActive ? b.value.compareTo(a.value) : a.value.compareTo(b.value));
+        .toList()
+      ..sort((a, b) => _moreActive ? b.value.compareTo(a.value) : a.value.compareTo(b.value));
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.isCustomer ? 'تقرير بحركة العملاء' : 'تقرير بحركة الموردين')),
@@ -1199,7 +1210,7 @@ class _SingleItemMovementPageState extends State<_SingleItemMovementPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _customRange = picked;
         _period = 'custom';
@@ -1345,7 +1356,7 @@ class _PartyProfitPurchasePageState extends State<_PartyProfitPurchasePage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _customRange = picked;
         _period = 'custom';
@@ -1446,9 +1457,8 @@ class _EmployeesMovementPageState extends State<_EmployeesMovementPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
-        
         _period = 'custom';
       });
     }
@@ -1496,7 +1506,7 @@ class _EmployeesMovementPageState extends State<_EmployeesMovementPage> {
               children: [
                 Expanded(child: Text('اسم الموظف', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                 Expanded(child: Text('فواتير المبيعات (المردود)', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-Expanded(child: Text('فواتير المشتريات (المردود)', textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                Expanded(child: Text('فواتير المشتريات (المردود)', textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
               ],
             ),
           ),
@@ -1537,7 +1547,7 @@ class _VouchersReportPageState extends State<_VouchersReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final helper = const ReportsScreen();
+    const helper = ReportsScreen();
     return Scaffold(
       appBar: AppBar(title: const Text('تقرير بكافة السندات')),
       body: _loading
@@ -1625,7 +1635,8 @@ class _ProfitLossReportPage extends StatefulWidget {
 }
 
 class _ProfitLossReportPageState extends State<_ProfitLossReportPage> {
-  Map<String, double> _s = {};
+  final _repo = ReportsRepository();
+  CompanySummaryReport? _summary;
   bool _loading = true;
 
   @override
@@ -1635,30 +1646,47 @@ class _ProfitLossReportPageState extends State<_ProfitLossReportPage> {
   }
 
   Future<void> _load() async {
-    final summary = await LocalDB.getCompanySummary();
+    final summary = await _repo.getCompanySummary();
     if (!mounted) return;
     setState(() {
-      _s = summary;
+      _summary = summary;
       _loading = false;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final net = _s['netProfit'] ?? 0;
+    final s = _summary;
     return Scaffold(
       appBar: AppBar(title: const Text('تقرير بالأرباح والخسائر')),
-      body: _loading
+      body: _loading || s == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(14),
               children: [
-                _StatTile(title: 'إجمالي المبيعات', value: '${(_s['sales'] ?? 0).toStringAsFixed(0)} ر.ي', icon: Icons.trending_up),
-                _StatTile(title: 'إجمالي المشتريات', value: '${(_s['purchases'] ?? 0).toStringAsFixed(0)} ر.ي', icon: Icons.shopping_cart),
-                _StatTile(title: 'إجمالي المصروفات', value: '${(_s['expenses'] ?? 0).toStringAsFixed(0)} ر.ي', icon: Icons.money_off),
+                _StatTile(
+                  title: 'إجمالي المبيعات (المعتمدة)',
+                  value: '${_fmtMinor(s.salesTotalMinor)} ر.ي',
+                  icon: Icons.trending_up,
+                ),
+                _StatTile(
+                  title: 'تكلفة البضاعة المباعة (COGS)',
+                  value: '${_fmtMinor(s.cogsMinor)} ر.ي',
+                  icon: Icons.inventory_2,
+                ),
+                _StatTile(
+                  title: 'إجمالي المشتريات (المعتمدة)',
+                  value: '${_fmtMinor(s.purchasesTotalMinor)} ر.ي',
+                  icon: Icons.shopping_cart,
+                ),
+                _StatTile(
+                  title: 'إجمالي المصروفات',
+                  value: '${_fmtMinor(s.expensesTotalMinor)} ر.ي',
+                  icon: Icons.money_off,
+                ),
                 _StatTile(
                   title: 'صافي الربح / الخسارة',
-                  value: '${net.toStringAsFixed(0)} ر.ي',
+                  value: '${_fmtMinor(s.netProfitMinor)} ر.ي',
                   icon: Icons.monetization_on,
                 ),
               ],
@@ -1695,7 +1723,7 @@ class _ExpensesReportPageState extends State<_ExpensesReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final helper = const ReportsScreen();
+    const helper = ReportsScreen();
     final sum = _list.fold<double>(0, (a, b) => a + ((b['amount'] ?? 0) as num).toDouble());
     return Scaffold(
       appBar: AppBar(title: const Text('تقرير بكافة المصروفات')),
@@ -1733,11 +1761,12 @@ class _CashboxReportPage extends StatefulWidget {
 }
 
 class _CashboxReportPageState extends State<_CashboxReportPage> {
+  final _repo = ReportsRepository();
   final _searchCtrl = TextEditingController();
   String _period = 'all';
   DateTimeRange? _customRange;
-  List<Map<String, dynamic>> _txs = [];
-  double _balance = 0;
+  List<CashLedgerRow> _rows = [];
+  int _balanceMinor = 0;
   bool _loading = true;
 
   @override
@@ -1747,12 +1776,12 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
   }
 
   Future<void> _load() async {
-    final t = await LocalDB.getCashTransactions();
-    final b = await LocalDB.getCashBalance();
+    final rows = await _repo.getCashLedger();
+    final summary = await _repo.getCompanySummary();
     if (!mounted) return;
     setState(() {
-      _txs = t;
-      _balance = b;
+      _rows = rows;
+      _balanceMinor = summary.cashBalanceMinor;
       _loading = false;
     });
   }
@@ -1763,7 +1792,7 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _customRange = picked;
         _period = 'custom';
@@ -1774,13 +1803,13 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
   @override
   Widget build(BuildContext context) {
     final q = _searchCtrl.text.trim().toLowerCase();
-    final filtered = _txs.where((tx) {
-      if (!_inPeriodForReports(tx['date'], _period, _customRange)) return false;
+    final filtered = _rows.where((row) {
+      if (!_inPeriodForReports(row.createdAt, _period, _customRange)) return false;
       if (q.isEmpty) return true;
-      return (tx['title'] ?? '').toString().toLowerCase().contains(q);
+      return row.description.toLowerCase().contains(q);
     }).toList();
 
-    final helper = const ReportsScreen();
+    const helper = ReportsScreen();
 
     return Scaffold(
       appBar: AppBar(
@@ -1791,14 +1820,15 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
             onPressed: () => helper._printSimpleReport(
               'تقرير بحركة الصندوق',
               filtered
-                  .map((tx) => [
-                        helper._fmtDate(tx['date']),
-                        tx['type'] == 'out' ? 'منصرف' : 'وارد',
-                        (tx['title'] ?? '').toString(),
-                        ((tx['amount'] ?? 0) as num).toStringAsFixed(0),
+                  .map((row) => [
+                        helper._fmtDate(row.createdAt),
+                        row.direction == 'out' ? 'منصرف' : 'وارد',
+                        row.description,
+                        _fmtMinor(row.amountMinor),
+                        _fmtMinor(row.runningBalanceMinor),
                       ])
                   .toList(),
-              ['التاريخ', 'العملية', 'البيان', 'المبلغ'],
+              ['التاريخ', 'العملية', 'البيان', 'المبلغ', 'الرصيد'],
             ),
           ),
         ],
@@ -1809,17 +1839,25 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             decoration: BoxDecoration(
-              color: AppTheme.accentBlue,
+              color: _balanceMinor < 0 ? Colors.red.shade700 : AppTheme.accentBlue,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              '${_balance.toStringAsFixed(0)} ر.ي',
+              '${_fmtMinor(_balanceMinor)} ر.ي',
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ),
+          if (_balanceMinor < 0)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'تنبيه: رصيد الصندوق دفترياً سالب بسبب عمليات عكس أو سحب',
+                style: TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
           _SearchBox(controller: _searchCtrl, hint: 'البحث بواسطة البيان', onChanged: (_) => setState(() {})),
           _PeriodFilterBar(selected: _period, onSelect: (p) => setState(() => _period = p), onPickCustom: _pickCustom),
-                    Container(
+          Container(
             color: AppTheme.accentBlue,
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
             child: const Row(
@@ -1829,9 +1867,9 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
                 Expanded(child: Text('البيان', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                 Expanded(child: Text('المبلغ', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                 Expanded(child: Text('الرصيد بعد العملية', textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11))),
-              ], // <-- هذا كان ناقص: يقفل children: [
-            ), // <-- هذا كان ناقص: يقفل Row(
-          ), // <-- هذا كان ناقص: يقفل Container(
+              ],
+            ),
+          ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -1842,12 +1880,11 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
                         itemCount: filtered.length,
                         separatorBuilder: (_, __) => const Divider(color: Colors.white12),
                         itemBuilder: (_, i) {
-                          final tx = filtered[i];
-                          final out = tx['type'] == 'out';
-                          final amt = ((tx['amount'] ?? 0) as num).toDouble();
+                          final row = filtered[i];
+                          final out = row.direction == 'out';
                           return Row(
                             children: [
-                              Expanded(child: Text(helper._fmtDate(tx['date']), style: const TextStyle(fontSize: 11))),
+                              Expanded(child: Text(helper._fmtDate(row.createdAt), style: const TextStyle(fontSize: 11))),
                               Expanded(
                                 child: Text(
                                   out ? 'منصرف' : 'وارد',
@@ -1855,9 +1892,19 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
                                   style: TextStyle(color: out ? Colors.redAccent : Colors.greenAccent, fontSize: 12),
                                 ),
                               ),
-                              Expanded(child: Text((tx['title'] ?? '').toString(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
-                              Expanded(child: Text(amt.toStringAsFixed(0), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
-                              Expanded(child: Text(_balance.toStringAsFixed(0), textAlign: TextAlign.end, style: const TextStyle(fontSize: 12))),
+                              Expanded(child: Text(row.description, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
+                              Expanded(child: Text(_fmtMinor(row.amountMinor), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
+                              Expanded(
+                                child: Text(
+                                  _fmtMinor(row.runningBalanceMinor),
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: row.runningBalanceMinor < 0 ? Colors.redAccent : Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
                             ],
                           );
                         },
@@ -1905,7 +1952,7 @@ class _RemainingBalancesPageState extends State<_RemainingBalancesPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _customRange = picked;
         _period = 'custom';
@@ -1923,7 +1970,7 @@ class _RemainingBalancesPageState extends State<_RemainingBalancesPage> {
     }).toList();
 
     final totalRem = filtered.fold<double>(0, (s, e) => s + ((e['balance'] ?? 0) as num).toDouble());
-    final helper = const ReportsScreen();
+    const helper = ReportsScreen();
 
     return Scaffold(
       appBar: AppBar(
