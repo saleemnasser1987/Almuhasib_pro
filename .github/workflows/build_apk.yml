@@ -50,6 +50,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze Flutter project
+        run: flutter analyze
+
       - name: Generate App Icons
         run: |
           if [ -f "assets/icon/app_icon.jpg" ]; then
