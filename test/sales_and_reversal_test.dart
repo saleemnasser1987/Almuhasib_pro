@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:almuhasib_pro/core/database/app_database.dart';
 import 'package:almuhasib_pro/models/sale_invoice.dart';
 import 'package:almuhasib_pro/repositories/sales_repository.dart';
@@ -67,7 +67,7 @@ void main() {
         discountMinor: 0,
         paidMinor: 7000,
         items: [
-          SaleInvoiceItemDraft(
+          SaleItemInput(
             productId: productId,
             description: 'وحدتان',
             qtyMilli: 2000,
@@ -103,7 +103,7 @@ void main() {
         discountMinor: 500,
         paidMinor: 2000,
         items: [
-          SaleInvoiceItemDraft(
+          SaleItemInput(
             productId: productId,
             description: 'وحدة واحدة',
             qtyMilli: 1000,
@@ -126,7 +126,7 @@ void main() {
         discountMinor: 0,
         paidMinor: 0,
         items: [
-          SaleInvoiceItemDraft(
+          SaleItemInput(
             productId: productId,
             description: 'كمية أكبر من الرصيد',
             qtyMilli: 50000,
@@ -154,7 +154,7 @@ void main() {
           discountMinor: 0,
           paidMinor: 7000,
           items: [
-            SaleInvoiceItemDraft(
+            SaleItemInput(
               productId: productId,
               description: 'وحدتان',
               qtyMilli: 2000,
