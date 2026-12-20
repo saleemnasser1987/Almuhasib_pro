@@ -1438,7 +1438,6 @@ class _EmployeesMovementPage extends StatefulWidget {
 class _EmployeesMovementPageState extends State<_EmployeesMovementPage> {
   final _searchCtrl = TextEditingController();
   String _period = 'all';
-  DateTimeRange? _customRange;
   bool _moreActive = true;
 
   Future<void> _pickCustom() async {
@@ -1449,7 +1448,7 @@ class _EmployeesMovementPageState extends State<_EmployeesMovementPage> {
     );
     if (picked != null) {
       setState(() {
-        _customRange = picked;
+        
         _period = 'custom';
       });
     }
