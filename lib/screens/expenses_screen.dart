@@ -14,7 +14,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   final _repo = CashboxRepository();
 
   bool _loading = true;
-  List> _expenses = const [];
+  List<Map<String, dynamic>> _expenses = const [];
 
   @override
   void initState() {
