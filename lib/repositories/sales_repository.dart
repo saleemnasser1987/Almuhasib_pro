@@ -174,14 +174,17 @@ class SalesRepository {
         });
       }
 
-      final cashTxMethod = paymentMethod == 'bank' ? 'bank' : 'cash';
+      final effectiveMethod = paymentMethod == 'credit'
+          ? (draft.partialPaymentMethod == 'bank' ? 'bank' : 'cash')
+          : (paymentMethod == 'bank' ? 'bank' : 'cash');
+
       if (draft.paidMinor > 0) {
         await txn.insert('cash_transactions', {
           'direction': 'in',
-          'payment_method': cashTxMethod,
+          'payment_method': effectiveMethod,
           'amount_minor': draft.paidMinor,
           'sale_id': saleId,
-          'description': 'مقبوضات فاتورة مبيعات \${draft.invoiceNumber.trim()} (\$cashTxMethod)',
+          'description': 'مقبوضات فاتورة مبيعات \${draft.invoiceNumber.trim()} (\$effectiveMethod)',
         });
       }
 
@@ -195,8 +198,9 @@ class SalesRepository {
         conflictAlgorithm: ConflictAlgorithm.abort,
       );
 
-      final collectionAccountCode =
-          paymentMethod == 'bank' ? ChartOfAccounts.bankCode : ChartOfAccounts.cashCode;
+      final collectionAccountCode = effectiveMethod == 'bank'
+          ? ChartOfAccounts.bankCode
+          : ChartOfAccounts.cashCode;
       final receivableAccountCode = switch (partyType) {
         'employee' => ChartOfAccounts.employeeReceivableCode,
         'supplier' => ChartOfAccounts.accountsPayableCode,
@@ -274,6 +278,12 @@ class SalesRepository {
     }
     if (!const {'cash', 'credit', 'bank'}.contains(draft.paymentMethod)) {
       throw ArgumentError('Unsupported payment method: \${draft.paymentMethod}');
+    }
+    if (draft.partialPaymentMethod != null &&
+        !const {'cash', 'bank'}.contains(draft.partialPaymentMethod)) {
+      throw ArgumentError(
+        'Unsupported partial payment method: \${draft.partialPaymentMethod}',
+      );
     }
     if (!const {'customer', 'supplier', 'employee'}.contains(draft.partyType)) {
       throw ArgumentError('Unsupported party type: \${draft.partyType}');
