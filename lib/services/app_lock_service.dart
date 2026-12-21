@@ -8,7 +8,7 @@ class AppLockService {
   static const String _pinKey = 'app_security_pin_v1';
   static const String _defaultPin = '1234';
 
-  static Future> _loadSettings() async {
+  static Future<Map<String, dynamic>> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_prefsKey);
     if (raw == null || raw.isEmpty) return const {};
@@ -96,7 +96,8 @@ class AppLockService {
       ),
     );
 
-    ctrl.dispose();
+    // Wait a frame so dialog exit animation finishes before disposing controller.
+    WidgetsBinding.instance.addPostFrameCallback((_) => ctrl.dispose());
     return ok == true;
   }
 }
