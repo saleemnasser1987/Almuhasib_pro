@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import '../models/product.dart';
 import '../repositories/products_repository.dart';
+import '../theme/app_theme.dart';
 
 class AddProductScreen extends StatefulWidget {
   const AddProductScreen({super.key});
@@ -93,6 +94,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
     );
   }
 
+  InputDecoration _fieldDecoration(String label, {String? hint}) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      filled: true,
+      fillColor: Colors.white,
+      labelStyle: const TextStyle(
+        color: AppTheme.bgDark,
+        fontWeight: FontWeight.w700,
+      ),
+      floatingLabelStyle: const TextStyle(
+        color: Colors.cyanAccent,
+        fontWeight: FontWeight.w700,
+      ),
+      hintStyle: const TextStyle(color: Colors.black45),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -104,41 +128,57 @@ class _AddProductScreenState extends State<AddProductScreen> {
           children: [
             TextFormField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'اسم الصنف *'),
+              style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600),
+              decoration: _fieldDecoration('اسم الصنف *', hint: 'مثال: سكر 1 كجم'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _skuCtrl,
-              decoration: const InputDecoration(labelText: 'رمز SKU (اختياري)'),
+              style: const TextStyle(color: Colors.black87),
+              decoration: _fieldDecoration('رمز SKU (اختياري)', hint: 'مثال: PRD-001'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _barcodeCtrl,
-              decoration: const InputDecoration(labelText: 'الباركود (اختياري)'),
+              style: const TextStyle(color: Colors.black87),
+              decoration: _fieldDecoration('الباركود (اختياري)', hint: 'امسح أو أدخل الباركود'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _buyPriceCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'سعر الشراء'),
+              style: const TextStyle(color: Colors.black87),
+              decoration: _fieldDecoration('سعر الشراء', hint: '0.00'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _sellPriceCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'سعر البيع'),
+              style: const TextStyle(color: Colors.black87),
+              decoration: _fieldDecoration('سعر البيع', hint: '0.00'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _openingStockCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'الرصيد الافتتاحي'),
+              style: const TextStyle(color: Colors.black87),
+              decoration: _fieldDecoration('الرصيد الافتتاحي', hint: '0'),
             ),
             const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _saving ? null : _submit,
-              child: Text(_saving ? 'جاري الحفظ...' : 'حفظ الصنف'),
+            SizedBox(
+              height: 50,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTheme.accentBlue,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                ),
+                onPressed: _saving ? null : _submit,
+                child: Text(
+                  _saving ? 'جاري الحفظ...' : 'حفظ الصنف',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+              ),
             ),
           ],
         ),
