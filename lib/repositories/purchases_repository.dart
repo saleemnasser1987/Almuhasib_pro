@@ -9,37 +9,42 @@ class PurchasesRepository {
   PurchasesRepository({AppDatabase? database})
       : _db = database ?? AppDatabase.instance;
 
-  /// يعتمد فاتورة المشتريات داخل معاملة SQLite واحدة:
-  /// الفاتورة، البنود، تحديث المخزون وتكلفة الشراء، حركات المخزون، الصندوق، والقيود المحاسبية.
   Future<PostedPurchaseResult> postPurchase(PurchaseInvoiceDraft draft) async {
     _validateDraft(draft);
 
     return _db.transaction<PostedPurchaseResult>((txn) async {
-      // 1) التحقق من المورد (إن وُجد)
-      if (draft.supplierId != null) {
-        final sup = await txn.query(
-          'suppliers',
+      final partyType = draft.partyType;
+      final partyId = draft.partyId ?? draft.supplierId;
+      final paymentMethod = draft.paymentMethod;
+
+      if (partyId != null) {
+        final table = switch (partyType) {
+          'customer' => 'customers',
+          'employee' => 'employees',
+          _ => 'suppliers',
+        };
+        final rows = await txn.query(
+          table,
           columns: ['id', 'active'],
           where: 'id = ?',
-          whereArgs: [draft.supplierId],
+          whereArgs: [partyId],
           limit: 1,
         );
-        if (sup.isEmpty) {
-          throw StateError('Supplier not found: ${draft.supplierId}');
+        if (rows.isEmpty) {
+          throw StateError('\$table not found: \$partyId');
         }
-        if ((sup.first['active'] as int?) != 1) {
-          throw StateError('Supplier is inactive: ${draft.supplierId}');
+        if ((rows.first['active'] as int?) != 1) {
+          throw StateError('\$table is inactive: \$partyId');
         }
       }
 
-      // 2) التحقق من الأصناف وحساب الإجماليات
       int subtotalMinor = 0;
       final preparedItems = <_PreparedPurchaseItem>[];
 
       for (final item in draft.items) {
         if (item.qtyMilli <= 0 || item.unitCostMinor < 0) {
           throw ArgumentError(
-            'Invalid item quantity or cost for product ${item.productId}',
+            'Invalid item quantity or cost for product \${item.productId}',
           );
         }
 
@@ -51,10 +56,10 @@ class PurchasesRepository {
           limit: 1,
         );
         if (prodRows.isEmpty) {
-          throw StateError('Product not found: ${item.productId}');
+          throw StateError('Product not found: \${item.productId}');
         }
         if ((prodRows.first['active'] as int?) != 1) {
-          throw StateError('Product is inactive: ${item.productId}');
+          throw StateError('Product is inactive: \${item.productId}');
         }
 
         final lineTotalMinor = item.lineTotalMinor;
@@ -80,18 +85,21 @@ class PurchasesRepository {
       if (draft.paidMinor < 0 || draft.paidMinor > totalMinor) {
         throw ArgumentError('Paid amount must be between 0 and total.');
       }
-      if (draft.supplierId == null && draft.paidMinor != totalMinor) {
-        throw ArgumentError('Credit purchases require a supplier.');
+      if (partyId == null && draft.paidMinor != totalMinor) {
+        throw ArgumentError('Credit purchases require a party account.');
       }
 
       final payableMinor = totalMinor - draft.paidMinor;
+      final supplierFk = partyType == 'supplier' ? partyId : draft.supplierId;
 
-      // 3) إدراج رأس الفاتورة بحالة posted
       final purchaseId = await txn.insert(
         'purchases',
         {
           'invoice_number': draft.invoiceNumber.trim(),
-          'supplier_id': draft.supplierId,
+          'supplier_id': supplierFk,
+          'party_type': partyType,
+          'party_id': partyId,
+          'payment_method': paymentMethod,
           'status': 'posted',
           'subtotal_minor': subtotalMinor,
           'discount_minor': draft.discountMinor,
@@ -101,7 +109,6 @@ class PurchasesRepository {
         conflictAlgorithm: ConflictAlgorithm.abort,
       );
 
-      // 4) إدراج البنود وتحديث المخزون وتكلفة الشراء وتسجيل حركات المخزون
       for (final p in preparedItems) {
         final purchaseItemId = await txn.insert('purchase_items', {
           'purchase_id': purchaseId,
@@ -113,12 +120,7 @@ class PurchasesRepository {
         });
 
         await txn.rawUpdate(
-          '''
-          UPDATE products
-          SET stock_milli = stock_milli + ?,
-              buy_price_minor = ?
-          WHERE id = ?
-          ''',
+          'UPDATE products SET stock_milli = stock_milli + ?, buy_price_minor = ? WHERE id = ?',
           [p.qtyMilli, p.unitCostMinor, p.productId],
         );
 
@@ -130,26 +132,34 @@ class PurchasesRepository {
         });
       }
 
-      // 5) تسجيل حركة الصندوق إن وُجد مدفوع نقدي
+      final cashTxMethod = paymentMethod == 'bank' ? 'bank' : 'cash';
       if (draft.paidMinor > 0) {
         await txn.insert('cash_transactions', {
           'direction': 'out',
+          'payment_method': cashTxMethod,
           'amount_minor': draft.paidMinor,
           'purchase_id': purchaseId,
-          'description': 'مدفوعات فاتورة مشتريات ${draft.invoiceNumber.trim()}',
+          'description': 'مدفوعات فاتورة مشتريات \${draft.invoiceNumber.trim()} (\$cashTxMethod)',
         });
       }
 
-      // 6) تهيئة الحسابات الأساسية وإنشاء القيد المحاسبي المتوازن
       final accountsByCode = await ChartOfAccounts.ensureDefaults(txn);
       final entryId = await txn.insert(
         'journal_entries',
         {
-          'reference': 'PUR-${draft.invoiceNumber.trim()}',
-          'description': 'قيد اعتماد فاتورة مشتريات ${draft.invoiceNumber.trim()}',
+          'reference': 'PUR-\${draft.invoiceNumber.trim()}',
+          'description': 'قيد اعتماد فاتورة مشتريات \${draft.invoiceNumber.trim()}',
         },
         conflictAlgorithm: ConflictAlgorithm.abort,
       );
+
+      final disbursementAccountCode =
+          paymentMethod == 'bank' ? ChartOfAccounts.bankCode : ChartOfAccounts.cashCode;
+      final payableAccountCode = switch (partyType) {
+        'employee' => ChartOfAccounts.employeePayableCode,
+        'customer' => ChartOfAccounts.accountsReceivableCode,
+        _ => ChartOfAccounts.accountsPayableCode,
+      };
 
       final lines = <_JournalLineDraft>[
         if (totalMinor > 0)
@@ -159,12 +169,12 @@ class PurchasesRepository {
           ),
         if (draft.paidMinor > 0)
           _JournalLineDraft(
-            accountId: accountsByCode[ChartOfAccounts.cashCode]!,
+            accountId: accountsByCode[disbursementAccountCode]!,
             creditMinor: draft.paidMinor,
           ),
         if (payableMinor > 0)
           _JournalLineDraft(
-            accountId: accountsByCode[ChartOfAccounts.accountsPayableCode]!,
+            accountId: accountsByCode[payableAccountCode]!,
             creditMinor: payableMinor,
           ),
       ];
@@ -172,9 +182,7 @@ class PurchasesRepository {
       final totalDebit = lines.fold<int>(0, (sum, l) => sum + l.debitMinor);
       final totalCredit = lines.fold<int>(0, (sum, l) => sum + l.creditMinor);
       if (totalDebit != totalCredit) {
-        throw StateError(
-          'Unbalanced journal entry: debit=$totalDebit, credit=$totalCredit',
-        );
+        throw StateError('Unbalanced journal entry: debit=\$totalDebit, credit=\$totalCredit');
       }
 
       for (final line in lines) {
@@ -206,6 +214,12 @@ class PurchasesRepository {
     }
     if (draft.discountMinor < 0) {
       throw ArgumentError('Discount cannot be negative.');
+    }
+    if (!const {'cash', 'credit', 'bank'}.contains(draft.paymentMethod)) {
+      throw ArgumentError('Unsupported payment method: \${draft.paymentMethod}');
+    }
+    if (!const {'supplier', 'customer', 'employee'}.contains(draft.partyType)) {
+      throw ArgumentError('Unsupported party type: \${draft.partyType}');
     }
   }
 }

@@ -16,7 +16,7 @@ class InsufficientStockException implements Exception {
 
   @override
   String toString() =>
-      'Insufficient stock for product $productId: requested $requestedMilli, available $availableMilli';
+      'Insufficient stock for product \$productId: requested \$requestedMilli, available \$availableMilli';
 }
 
 class SalesRepository {
@@ -25,30 +25,35 @@ class SalesRepository {
   SalesRepository({AppDatabase? database})
       : _db = database ?? AppDatabase.instance;
 
-  /// يعتمد فاتورة البيع داخل معاملة SQLite واحدة:
-  /// الفاتورة، البنود، المخزون، حركات المخزون، الصندوق، والقيود المحاسبية.
   Future<PostedSaleResult> postSale(SaleInvoiceDraft draft) async {
     _validateDraft(draft);
 
     return _db.transaction<PostedSaleResult>((txn) async {
-      // 1) التحقق من العميل (إن وُجد)
-      if (draft.customerId != null) {
-        final cust = await txn.query(
-          'customers',
+      final partyType = draft.partyType;
+      final partyId = draft.partyId ?? draft.customerId;
+      final paymentMethod = draft.paymentMethod;
+
+      if (partyId != null) {
+        final table = switch (partyType) {
+          'supplier' => 'suppliers',
+          'employee' => 'employees',
+          _ => 'customers',
+        };
+        final rows = await txn.query(
+          table,
           columns: ['id', 'active'],
           where: 'id = ?',
-          whereArgs: [draft.customerId],
+          whereArgs: [partyId],
           limit: 1,
         );
-        if (cust.isEmpty) {
-          throw StateError('Customer not found: ${draft.customerId}');
+        if (rows.isEmpty) {
+          throw StateError('\$table not found: \$partyId');
         }
-        if ((cust.first['active'] as int?) != 1) {
-          throw StateError('Customer is inactive: ${draft.customerId}');
+        if ((rows.first['active'] as int?) != 1) {
+          throw StateError('\$table is inactive: \$partyId');
         }
       }
 
-      // 2) التحقق من الأصناف وتوفر المخزون وحساب الإجماليات
       int subtotalMinor = 0;
       int totalCogsMinor = 0;
       final preparedItems = <_PreparedSaleItem>[];
@@ -56,7 +61,7 @@ class SalesRepository {
       for (final item in draft.items) {
         if (item.qtyMilli <= 0 || item.unitPriceMinor < 0) {
           throw ArgumentError(
-            'Invalid item quantity or price for product ${item.productId}',
+            'Invalid item quantity or price for product \${item.productId}',
           );
         }
 
@@ -68,12 +73,12 @@ class SalesRepository {
           limit: 1,
         );
         if (prodRows.isEmpty) {
-          throw StateError('Product not found: ${item.productId}');
+          throw StateError('Product not found: \${item.productId}');
         }
 
         final prod = prodRows.first;
         if ((prod['active'] as int?) != 1) {
-          throw StateError('Product is inactive: ${item.productId}');
+          throw StateError('Product is inactive: \${item.productId}');
         }
 
         final availableMilli = (prod['stock_milli'] as int?) ?? 0;
@@ -114,18 +119,21 @@ class SalesRepository {
       if (draft.paidMinor < 0 || draft.paidMinor > totalMinor) {
         throw ArgumentError('Paid amount must be between 0 and total.');
       }
-      if (draft.customerId == null && draft.paidMinor != totalMinor) {
-        throw ArgumentError('Credit sales require a customer.');
+      if (partyId == null && draft.paidMinor != totalMinor) {
+        throw ArgumentError('Credit sales require a party account.');
       }
 
       final receivableMinor = totalMinor - draft.paidMinor;
+      final customerFk = partyType == 'customer' ? partyId : draft.customerId;
 
-      // 3) إدراج رأس الفاتورة بحالة posted
       final saleId = await txn.insert(
         'sales',
         {
           'invoice_number': draft.invoiceNumber.trim(),
-          'customer_id': draft.customerId,
+          'customer_id': customerFk,
+          'party_type': partyType,
+          'party_id': partyId,
+          'payment_method': paymentMethod,
           'status': 'posted',
           'subtotal_minor': subtotalMinor,
           'discount_minor': draft.discountMinor,
@@ -135,7 +143,6 @@ class SalesRepository {
         conflictAlgorithm: ConflictAlgorithm.abort,
       );
 
-      // 4) إدراج البنود وتحديث المخزون وتسجيل حركات المخزون
       for (final p in preparedItems) {
         final saleItemId = await txn.insert('sale_items', {
           'sale_id': saleId,
@@ -148,11 +155,7 @@ class SalesRepository {
         });
 
         final updatedStock = await txn.rawUpdate(
-          '''
-          UPDATE products
-          SET stock_milli = stock_milli - ?
-          WHERE id = ? AND stock_milli >= ?
-          ''',
+          'UPDATE products SET stock_milli = stock_milli - ? WHERE id = ? AND stock_milli >= ?',
           [p.qtyMilli, p.productId, p.qtyMilli],
         );
         if (updatedStock == 0) {
@@ -171,36 +174,44 @@ class SalesRepository {
         });
       }
 
-      // 5) تسجيل حركة الصندوق إن وُجد مقبوض نقدي
+      final cashTxMethod = paymentMethod == 'bank' ? 'bank' : 'cash';
       if (draft.paidMinor > 0) {
         await txn.insert('cash_transactions', {
           'direction': 'in',
+          'payment_method': cashTxMethod,
           'amount_minor': draft.paidMinor,
           'sale_id': saleId,
-          'description': 'مقبوضات فاتورة مبيعات ${draft.invoiceNumber.trim()}',
+          'description': 'مقبوضات فاتورة مبيعات \${draft.invoiceNumber.trim()} (\$cashTxMethod)',
         });
       }
 
-      // 6) تهيئة الحسابات الأساسية وإنشاء القيد المحاسبي المتوازن
       final accountsByCode = await ChartOfAccounts.ensureDefaults(txn);
       final entryId = await txn.insert(
         'journal_entries',
         {
-          'reference': 'SALE-${draft.invoiceNumber.trim()}',
-          'description': 'قيد اعتماد فاتورة مبيعات ${draft.invoiceNumber.trim()}',
+          'reference': 'SALE-\${draft.invoiceNumber.trim()}',
+          'description': 'قيد اعتماد فاتورة مبيعات \${draft.invoiceNumber.trim()}',
         },
         conflictAlgorithm: ConflictAlgorithm.abort,
       );
 
+      final collectionAccountCode =
+          paymentMethod == 'bank' ? ChartOfAccounts.bankCode : ChartOfAccounts.cashCode;
+      final receivableAccountCode = switch (partyType) {
+        'employee' => ChartOfAccounts.employeeReceivableCode,
+        'supplier' => ChartOfAccounts.accountsPayableCode,
+        _ => ChartOfAccounts.accountsReceivableCode,
+      };
+
       final lines = <_JournalLineDraft>[
         if (draft.paidMinor > 0)
           _JournalLineDraft(
-            accountId: accountsByCode[ChartOfAccounts.cashCode]!,
+            accountId: accountsByCode[collectionAccountCode]!,
             debitMinor: draft.paidMinor,
           ),
         if (receivableMinor > 0)
           _JournalLineDraft(
-            accountId: accountsByCode[ChartOfAccounts.accountsReceivableCode]!,
+            accountId: accountsByCode[receivableAccountCode]!,
             debitMinor: receivableMinor,
           ),
         if (draft.discountMinor > 0)
@@ -228,9 +239,7 @@ class SalesRepository {
       final totalDebit = lines.fold<int>(0, (sum, l) => sum + l.debitMinor);
       final totalCredit = lines.fold<int>(0, (sum, l) => sum + l.creditMinor);
       if (totalDebit != totalCredit) {
-        throw StateError(
-          'Unbalanced journal entry: debit=$totalDebit, credit=$totalCredit',
-        );
+        throw StateError('Unbalanced journal entry: debit=\$totalDebit, credit=\$totalCredit');
       }
 
       for (final line in lines) {
@@ -262,6 +271,12 @@ class SalesRepository {
     }
     if (draft.discountMinor < 0) {
       throw ArgumentError('Discount cannot be negative.');
+    }
+    if (!const {'cash', 'credit', 'bank'}.contains(draft.paymentMethod)) {
+      throw ArgumentError('Unsupported payment method: \${draft.paymentMethod}');
+    }
+    if (!const {'customer', 'supplier', 'employee'}.contains(draft.partyType)) {
+      throw ArgumentError('Unsupported party type: \${draft.partyType}');
     }
   }
 }
