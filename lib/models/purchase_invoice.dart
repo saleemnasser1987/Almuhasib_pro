@@ -20,6 +20,7 @@ class PurchaseInvoiceDraft {
   final String partyType;
   final int? partyId;
   final String paymentMethod;
+  final String? partialPaymentMethod; // 'cash' | 'bank' for credit invoices with partial payment
   final int discountMinor;
   final int paidMinor;
   final List<PurchaseItemInput> items;
@@ -30,6 +31,7 @@ class PurchaseInvoiceDraft {
     this.partyType = 'supplier',
     this.partyId,
     this.paymentMethod = 'cash',
+    this.partialPaymentMethod,
     this.discountMinor = 0,
     required this.paidMinor,
     required this.items,
