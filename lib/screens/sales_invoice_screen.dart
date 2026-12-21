@@ -23,8 +23,13 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   final List<SaleItemInput> _invoiceItems = [];
   List<Product> _availableProducts = [];
   List<Map<String, dynamic>> _customers = [];
-  int? _selectedCustomerId;
-  String _selectedCustomerName = 'عميل نقدي';
+  List<Map<String, dynamic>> _suppliers = [];
+  List<Map<String, dynamic>> _employees = [];
+
+  String _accountType = 'customer';
+  String _paymentMethod = 'cash';
+  int? _selectedAccountId;
+  String _selectedAccountName = 'عميل نقدي';
   String _invoiceNumber = 'INV-10000';
   bool _isDiscountPercent = false;
   bool _paidTouched = false;
@@ -43,15 +48,24 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     super.dispose();
   }
 
+  Future<List<Map<String, dynamic>>> _safeQueryAccounts(Database db, String table) async {
+    try {
+      return await db.query(table, columns: ['id', 'name'], where: 'active = 1', orderBy: 'name COLLATE NOCASE ASC');
+    } catch (_) {
+      try {
+        return await db.query(table, columns: ['id', 'name'], orderBy: 'name COLLATE NOCASE ASC');
+      } catch (_) {
+        return const [];
+      }
+    }
+  }
+
   Future<void> _loadInitialData() async {
     final db = await AppDatabase.instance.database;
     final products = await _productsRepo.getAll(includeInactive: false);
-    final customers = await db.query(
-      'customers',
-      columns: ['id', 'name'],
-      where: 'active = 1',
-      orderBy: 'name COLLATE NOCASE ASC',
-    );
+    final customers = await _safeQueryAccounts(db, 'customers');
+    final suppliers = await _safeQueryAccounts(db, 'suppliers');
+    final employees = await _safeQueryAccounts(db, 'employees');
     final countRows = await db.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM sales');
     final nextId = (countRows.first['next_id'] as int?) ?? 1;
 
@@ -59,12 +73,25 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     setState(() {
       _availableProducts = products;
       _customers = customers;
-      _invoiceNumber = 'INV-${10000 + nextId}';
+      _suppliers = suppliers;
+      _employees = employees;
+      _invoiceNumber = 'INV-\${10000 + nextId}';
     });
   }
 
-  int get _subTotalMinor =>
-      _invoiceItems.fold<int>(0, (sum, item) => sum + item.lineTotalMinor);
+  List<Map<String, dynamic>> get _activeAccountList {
+    switch (_accountType) {
+      case 'supplier':
+        return _suppliers;
+      case 'employee':
+        return _employees;
+      case 'customer':
+      default:
+        return _customers;
+    }
+  }
+
+  int get _subTotalMinor => _invoiceItems.fold<int>(0, (sum, item) => sum + item.lineTotalMinor);
 
   int get _discountMinor {
     final raw = double.tryParse(_discountCtrl.text.trim().replaceAll(',', '.')) ?? 0;
@@ -78,15 +105,25 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   int get _totalMinor => (_subTotalMinor - _discountMinor).clamp(0, 1 << 50);
 
   int get _paidMinor {
-    if (!_paidTouched) {
-      return _selectedCustomerId == null ? _totalMinor : _totalMinor;
-    }
+    if (_paymentMethod == 'credit') return 0;
+    if (!_paidTouched) return _totalMinor;
     final raw = double.tryParse(_paidCtrl.text.trim().replaceAll(',', '.')) ?? 0;
     return (raw * 100).round().clamp(0, _totalMinor);
   }
 
   String _fmtMinor(int minor) => (minor / 100).toStringAsFixed(2);
-  String _fmtMilli(int milli) => (milli / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+  String _fmtMilli(int milli) {
+    final qty = milli / 1000;
+    return qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toStringAsFixed(3);
+  }
+
+  void _syncDefaultPaid() {
+    if (_paymentMethod == 'credit') {
+      _paidCtrl.text = '0.00';
+    } else if (!_paidTouched) {
+      _paidCtrl.text = _fmtMinor(_totalMinor);
+    }
+  }
 
   void _addProductToInvoice(Product product, int qtyMilli) {
     final idx = _invoiceItems.indexWhere((e) => e.productId == product.id);
@@ -109,9 +146,68 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           ),
         );
       }
-      if (!_paidTouched) {
-        _paidCtrl.text = _fmtMinor(_totalMinor);
-      }
+      _syncDefaultPaid();
+    });
+  }
+
+  Future<void> _editItemDialog(int index) async {
+    final current = _invoiceItems[index];
+    final qtyCtrl = TextEditingController(text: _fmtMilli(current.qtyMilli));
+    final priceCtrl = TextEditingController(text: _fmtMinor(current.unitPriceMinor));
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.cardDark,
+        title: Text('تعديل: \${current.description}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: qtyCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: const TextStyle(color: Colors.black87),
+              decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'الكمية', labelStyle: TextStyle(color: Colors.black87)),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: priceCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: const TextStyle(color: Colors.black87),
+              decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'سعر الوحدة', labelStyle: TextStyle(color: Colors.black87)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+
+    final qtyVal = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final priceVal = double.tryParse(priceCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      qtyCtrl.dispose();
+      priceCtrl.dispose();
+    });
+
+    if (ok != true || !mounted) return;
+    final qtyMilli = (qtyVal * 1000).round();
+    final priceMinor = (priceVal * 100).round();
+    if (qtyMilli <= 0 || priceMinor < 0) {
+      _showSnack('أدخل كمية أكبر من صفر وسعراً صحيحاً.');
+      return;
+    }
+
+    setState(() {
+      _invoiceItems[index] = SaleItemInput(
+        productId: current.productId,
+        description: current.description,
+        qtyMilli: qtyMilli,
+        unitPriceMinor: priceMinor,
+      );
+      _syncDefaultPaid();
     });
   }
 
@@ -124,10 +220,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       backgroundColor: AppTheme.cardDark,
       builder: (ctx) {
         if (_availableProducts.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: Text('لا توجد أصناف نشطة في المخزون')),
-          );
+          return const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('لا توجد أصناف نشطة في المخزون')));
         }
         return ListView.builder(
           itemCount: _availableProducts.length,
@@ -135,7 +228,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             final p = _availableProducts[i];
             return ListTile(
               title: Text(p.name),
-              subtitle: Text('متاح: ${_fmtMilli(p.stockMilli)} | سعر: ${_fmtMinor(p.sellPriceMinor)}'),
+              subtitle: Text('متاح: \${_fmtMilli(p.stockMilli)} | سعر: \${_fmtMinor(p.sellPriceMinor)}'),
               onTap: () {
                 Navigator.pop(ctx);
                 _addProductToInvoice(p, 1000);
@@ -153,20 +246,27 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       _showSnack('أضف صنفاً واحداً على الأقل قبل اعتماد الفاتورة.');
       return;
     }
+    if (_paymentMethod == 'credit' && _selectedAccountId == null) {
+      _showSnack('اختر حساباً (عميل / مورد / موظف) عند البيع الآجل.');
+      return;
+    }
 
     setState(() => _submitting = true);
     try {
       final result = await _salesRepo.postSale(
         SaleInvoiceDraft(
           invoiceNumber: _invoiceNumber,
-          customerId: _selectedCustomerId,
+          customerId: _accountType == 'customer' ? _selectedAccountId : null,
+          partyType: _accountType,
+          partyId: _selectedAccountId,
+          paymentMethod: _paymentMethod,
           discountMinor: _discountMinor,
           paidMinor: _paidMinor,
           items: List<SaleItemInput>.from(_invoiceItems),
         ),
       );
       if (!mounted) return;
-      _showSnack('تم اعتماد الفاتورة #${result.saleId} وترحيل القيد #${result.journalEntryId}.');
+      _showSnack('تم اعتماد الفاتورة #\${result.saleId} (\$_paymentMethod — \$_selectedAccountName) وترحيل القيد #\${result.journalEntryId}.');
       setState(() {
         _invoiceItems.clear();
         _discountCtrl.text = '0';
@@ -176,19 +276,13 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       await _loadInitialData();
     } on InsufficientStockException catch (e) {
       if (!mounted) return;
-      _showSnack(
-        'الكمية غير متوفرة للصنف #${e.productId}: المطلوب ${_fmtMilli(e.requestedMilli)} والمتاح ${_fmtMilli(e.availableMilli)}.',
-      );
+      _showSnack('الكمية غير متوفرة للصنف #\${e.productId}: المطلوب \${_fmtMilli(e.requestedMilli)} والمتاح \${_fmtMilli(e.availableMilli)}.');
     } on DatabaseException catch (e) {
       if (!mounted) return;
-      _showSnack(
-        e.isUniqueConstraintError()
-            ? 'رقم الفاتورة مستخدم مسبقاً.'
-            : 'تعذر اعتماد الفاتورة في قاعدة البيانات.',
-      );
+      _showSnack(e.isUniqueConstraintError() ? 'رقم الفاتورة مستخدم مسبقاً.' : 'تعذر اعتماد الفاتورة في قاعدة البيانات.');
     } catch (e) {
       if (!mounted) return;
-      _showSnack('تعذر اعتماد الفاتورة: $e');
+      _showSnack('تعذر اعتماد الفاتورة: \$e');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -198,51 +292,109 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  InputDecoration _bottomFieldDecoration(String label) {
+    return InputDecoration(
+      filled: true,
+      fillColor: Colors.white,
+      labelText: label,
+      labelStyle: const TextStyle(color: AppTheme.bgDark, fontWeight: FontWeight.w700),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final accounts = _activeAccountList;
     return Scaffold(
-      appBar: AppBar(title: Text('فاتورة مبيعات — $_invoiceNumber')),
+      appBar: AppBar(title: Text('فاتورة مبيعات — \$_invoiceNumber')),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
             child: Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<int?>(
-                    value: _selectedCustomerId,
-                    decoration: const InputDecoration(labelText: 'العميل'),
-                    items: [
-                      const DropdownMenuItem<int?>(value: null, child: Text('عميل نقدي')),
-                      ..._customers.map(
-                        (c) => DropdownMenuItem<int?>(
-                          value: c['id'] as int,
-                          child: Text((c['name'] as String?) ?? ''),
-                        ),
-                      ),
+                  child: DropdownButtonFormField<String>(
+                    value: _paymentMethod,
+                    dropdownColor: AppTheme.cardDark,
+                    decoration: const InputDecoration(labelText: 'نوع الدفع'),
+                    items: const [
+                      DropdownMenuItem(value: 'cash', child: Text('نقدي (الصندوق)')),
+                      DropdownMenuItem(value: 'credit', child: Text('آجل')),
+                      DropdownMenuItem(value: 'bank', child: Text('بنكي / تحويل')),
                     ],
-                    onChanged: (val) {
-                      final match = _customers.where((c) => c['id'] == val).toList();
+                    onChanged: (v) {
                       setState(() {
-                        _selectedCustomerId = val;
-                        _selectedCustomerName =
-                            match.isEmpty ? 'عميل نقدي' : (match.first['name'] as String);
+                        _paymentMethod = v ?? 'cash';
+                        if (_paymentMethod == 'credit') {
+                          _paidTouched = true;
+                          _paidCtrl.text = '0.00';
+                        } else if (!_paidTouched) {
+                          _paidCtrl.text = _fmtMinor(_totalMinor);
+                        }
                       });
                     },
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: _pickProductSheet,
-                  icon: const Icon(Icons.add),
-                  label: const Text('صنف'),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: _accountType,
+                    dropdownColor: AppTheme.cardDark,
+                    decoration: const InputDecoration(labelText: 'نوع الحساب'),
+                    items: const [
+                      DropdownMenuItem(value: 'customer', child: Text('عميل')),
+                      DropdownMenuItem(value: 'supplier', child: Text('مورد')),
+                      DropdownMenuItem(value: 'employee', child: Text('موظف')),
+                    ],
+                    onChanged: (v) {
+                      setState(() {
+                        _accountType = v ?? 'customer';
+                        _selectedAccountId = null;
+                        _selectedAccountName = _accountType == 'customer' ? 'عميل نقدي' : (_accountType == 'supplier' ? 'مورد' : 'موظف');
+                      });
+                    },
+                  ),
                 ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int?>(
+                    value: _selectedAccountId,
+                    dropdownColor: AppTheme.cardDark,
+                    decoration: const InputDecoration(labelText: 'الحساب'),
+                    items: [
+                      DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text(_accountType == 'customer' ? 'عميل نقدي' : (_accountType == 'supplier' ? 'مورد نقدي' : 'بدون حساب محدد')),
+                      ),
+                      ...accounts.map(
+                        (a) => DropdownMenuItem<int?>(value: a['id'] as int, child: Text((a['name'] as String?) ?? '')),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      final match = accounts.where((a) => a['id'] == val).toList();
+                      setState(() {
+                        _selectedAccountId = val;
+                        _selectedAccountName = match.isEmpty ? (_accountType == 'customer' ? 'عميل نقدي' : 'حساب عام') : (match.first['name'] as String);
+                      });
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(onPressed: _pickProductSheet, icon: const Icon(Icons.add), label: const Text('صنف')),
               ],
             ),
           ),
           Expanded(
             child: _invoiceItems.isEmpty
-                ? Center(child: Text('لا توجد بنود — $_selectedCustomerName'))
+                ? Center(child: Text('لا توجد بنود — \$_selectedAccountName'))
                 : ListView.separated(
                     itemCount: _invoiceItems.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
@@ -250,16 +402,55 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       final item = _invoiceItems[i];
                       return ListTile(
                         title: Text(item.description),
-                        subtitle: Text(
-                          'كمية: ${_fmtMilli(item.qtyMilli)} × ${_fmtMinor(item.unitPriceMinor)}',
-                        ),
+                        subtitle: Text('كمية: \${_fmtMilli(item.qtyMilli)} × \${_fmtMinor(item.unitPriceMinor)}'),
+                        onTap: () => _editItemDialog(i),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              tooltip: 'إنقاص الكمية',
+                              icon: const Icon(Icons.remove_circle_outline),
+                              onPressed: () {
+                                final nextQty = item.qtyMilli - 1000;
+                                setState(() {
+                                  if (nextQty <= 0) {
+                                    _invoiceItems.removeAt(i);
+                                  } else {
+                                    _invoiceItems[i] = SaleItemInput(
+                                      productId: item.productId,
+                                      description: item.description,
+                                      qtyMilli: nextQty,
+                                      unitPriceMinor: item.unitPriceMinor,
+                                    );
+                                  }
+                                  _syncDefaultPaid();
+                                });
+                              },
+                            ),
+                            IconButton(
+                              tooltip: 'زيادة الكمية',
+                              icon: const Icon(Icons.add_circle_outline),
+                              onPressed: () {
+                                setState(() {
+                                  _invoiceItems[i] = SaleItemInput(
+                                    productId: item.productId,
+                                    description: item.description,
+                                    qtyMilli: item.qtyMilli + 1000,
+                                    unitPriceMinor: item.unitPriceMinor,
+                                  );
+                                  _syncDefaultPaid();
+                                });
+                              },
+                            ),
                             Text(_fmtMinor(item.lineTotalMinor)),
                             IconButton(
                               icon: const Icon(Icons.delete_outline),
-                              onPressed: () => setState(() => _invoiceItems.removeAt(i)),
+                              onPressed: () {
+                                setState(() {
+                                  _invoiceItems.removeAt(i);
+                                  _syncDefaultPaid();
+                                });
+                              },
                             ),
                           ],
                         ),
@@ -278,22 +469,27 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       child: TextField(
                         controller: _discountCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'الخصم'),
-                        onChanged: (_) => setState(() {}),
+                        style: const TextStyle(color: Colors.black87),
+                        decoration: _bottomFieldDecoration('الخصم'),
+                        onChanged: (_) => setState(() => _syncDefaultPaid()),
                       ),
                     ),
                     const SizedBox(width: 8),
                     ChoiceChip(
                       label: Text(_isDiscountPercent ? '%' : 'مبلغ'),
                       selected: _isDiscountPercent,
-                      onSelected: (v) => setState(() => _isDiscountPercent = v),
+                      onSelected: (v) => setState(() {
+                        _isDiscountPercent = v;
+                        _syncDefaultPaid();
+                      }),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
                         controller: _paidCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(labelText: 'المدفوع (${_fmtMinor(_paidMinor)})'),
+                        style: const TextStyle(color: Colors.black87),
+                        decoration: _bottomFieldDecoration('المدفوع (\${_fmtMinor(_paidMinor)})'),
                         onChanged: (_) {
                           _paidTouched = true;
                           setState(() {});
@@ -306,11 +502,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('الإجمالي: ${_fmtMinor(_totalMinor)}'),
-                    FilledButton(
-                      onPressed: _submitting ? null : _postSale,
-                      child: Text(_submitting ? 'جاري الاعتماد...' : 'اعتماد الفاتورة'),
-                    ),
+                    Text('الإجمالي: \${_fmtMinor(_totalMinor)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    FilledButton(onPressed: _submitting ? null : _postSale, child: Text(_submitting ? 'جاري الاعتماد...' : 'اعتماد الفاتورة')),
                   ],
                 ),
               ],
