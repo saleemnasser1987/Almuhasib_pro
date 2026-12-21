@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/app_lock_service.dart';
 import '../theme/app_theme.dart';
 import '../services/local_db.dart';
 
@@ -15,7 +16,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const String _prefsKey = 'app_settings_v2';
 
   Map<String, dynamic> _config = {
-    // Invoices settings
     'storeNameAr': 'تميز سوفت لخدمات البيع الذكية',
     'storeNameEn': 'Tmyuz Soft',
     'phoneAr': '',
@@ -27,8 +27,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'commercialReg': '0',
     'driveDbFileName': '',
     'logoPath': '',
-
-    // Items settings
     'itemExpiryAlert': false,
     'itemMultiUnits': false,
     'itemBarcodeSearch': false,
@@ -37,8 +35,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'itemBatchNumber': false,
     'itemMultiWarehouses': false,
     'itemConsumerPriceInSales': false,
-
-    // Sales & Purchases settings
     'repeatItemInInvoice': false,
     'blockSaleOnZeroStock': false,
     'lowStockAlert': false,
@@ -51,9 +47,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'disableSwipeDelete': false,
     'compactTotalBox': false,
     'printLastSaleButton': false,
-
-    // Printing settings
-    'printAction': 'pdf', // pdf | direct | share
+    'printAction': 'pdf',
     'autoPrintSales': false,
     'autoPrintPurchases': false,
     'autoPrintCustomerVouchers': false,
@@ -65,8 +59,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'showPartyBalanceInInvoices': false,
     'showAmountInWords': false,
     'printDuplicateSalesInvoice': false,
-
-    // Tax & Prefixes
     'taxRate': '0',
     'invoicePrefix': 'INV-',
     'purchasePrefix': 'PUR-',
@@ -74,8 +66,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'autoVoucherNumbering': false,
     'nextPurchaseNumber': '5000',
     'nextSalesNumber': '10000',
-
-    // Report formatting
     'headerPrimaryColor': 0xFF0E7490,
     'headerSecondaryColor': 0xFF0F172A,
     'headerTextColor': 0xFFFFFFFF,
@@ -84,8 +74,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'companyEnColor': 0xFFE0F2FE,
     'fillHeaderBg': true,
     'reportFont': 'Expo',
-
-    // SMS / WhatsApp notifications
     'smsEnabled': false,
     'smsIncludeItems': false,
     'smsCashSales': false,
@@ -96,15 +84,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'smsCustomerVouchers': false,
     'smsSupplierVouchers': false,
     'smsEmployeeWithdrawals': false,
-
-    // Cashboxes & Currency
     'multiCashboxes': false,
     'cashboxLabel': 'الصندوق الرئيسي',
     'currencyName': 'ريال يمني',
     'currencySymbol': 'ر.ي',
     'appLabel': 'محاسبي برو',
-
-    // Custom labels
     'labels': {
       'customers_singular': 'عميل',
       'customers_plural': 'عملاء',
@@ -130,8 +114,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'items_buy_price': 'سعر الشراء',
       'items_qty': 'الكمية',
     },
-
-    // Locks & Security
     'lockMethod': 'بصمة الجهاز',
     'biometricLogin': false,
     'locks': {
@@ -162,8 +144,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'cashbox_view': false,
       'expenses_view': false,
     },
-
-    // Backup & Closing
     'lastBackup': 'لم يتم النسخ بعد',
     'lastAnnualClosing': 'لم يتم الإقفال بعد',
   };
@@ -220,6 +200,101 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _changePinDialog() async {
+    final currentPin = await AppLockService.getPin();
+    if (!mounted) return;
+
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? errorText;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocalState) => AlertDialog(
+          backgroundColor: AppTheme.cardDark,
+          title: const Text('تغيير رمز PIN'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: currentCtrl,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                style: const TextStyle(color: Colors.black87),
+                decoration: const InputDecoration(hintText: 'رمز PIN الحالي'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: newCtrl,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                style: const TextStyle(color: Colors.black87),
+                decoration: const InputDecoration(hintText: 'رمز PIN الجديد (4 أرقام على الأقل)'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: confirmCtrl,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                style: const TextStyle(color: Colors.black87),
+                decoration: InputDecoration(
+                  hintText: 'تأكيد رمز PIN الجديد',
+                  errorText: errorText,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentBlue),
+              onPressed: () {
+                final cur = currentCtrl.text.trim();
+                final nextPin = newCtrl.text.trim();
+                final conf = confirmCtrl.text.trim();
+                if (cur != currentPin) {
+                  setLocalState(() => errorText = 'رمز PIN الحالي غير صحيح');
+                  return;
+                }
+                if (nextPin.length < 4) {
+                  setLocalState(() => errorText = 'يجب أن يتكون الرمز من 4 أرقام على الأقل');
+                  return;
+                }
+                if (nextPin != conf) {
+                  setLocalState(() => errorText = 'تأكيد الرمز غير متطابق');
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('حفظ', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final newPinValue = newCtrl.text.trim();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      currentCtrl.dispose();
+      newCtrl.dispose();
+      confirmCtrl.dispose();
+    });
+
+    if (saved == true && newPinValue.isNotEmpty) {
+      await AppLockService.setPin(newPinValue);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تحديث رمز PIN بنجاح')),
+      );
+    }
+  }
+
   Future<void> _editSimpleValue({
     required String title,
     required String keyName,
@@ -249,7 +324,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     final val = ctrl.text.trim();
-    ctrl.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) => ctrl.dispose());
     if (ok == true && val.isNotEmpty && mounted) {
       final next = {..._config, keyName: val};
       await _persistConfig(next, snackMessage: 'تم حفظ الإعدادات بنجاح');
@@ -318,6 +393,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ('إعدادات العملة', '${_config['currencyName']} (${_config['currencySymbol']})', () => _openSubPage(_CurrencySettingsPage(config: _config))),
       ('تخصيص مسميات النظام', 'العملاء والموردين والفواتير', () => _openSubPage(_LabelsCustomizationPage(config: _config))),
       ('الشاشات والخصائص المراد قفلها', _config['lockMethod'].toString(), () => _openSubPage(_ScreenLocksPage(config: _config))),
+      ('تغيير رمز PIN', 'تحديث رمز الحماية الافتراضي 1234', _changePinDialog),
       ('نسخة احتياطية محلية', _config['lastBackup'].toString(), _backupLocalSnapshot),
       ('الإقفال السنوي', _config['lastAnnualClosing'].toString(), _annualClosing),
     ];
