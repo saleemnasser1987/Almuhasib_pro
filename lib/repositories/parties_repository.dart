@@ -1,6 +1,8 @@
 import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
 
+enum PartyType { customer, supplier, employee }
+
 class PartyRecord {
   final int? id;
   final String name;
@@ -30,45 +32,39 @@ class PartiesRepository {
   PartiesRepository({AppDatabase? database})
       : _db = database ?? AppDatabase.instance;
 
-  Future<List<PartyRecord>> getCustomers({bool includeInactive = false}) async {
-    return _getAll('customers', includeInactive: includeInactive);
-  }
+  Future<List<PartyRecord>> getCustomers({bool includeInactive = false}) =>
+      getByType(PartyType.customer, includeInactive: includeInactive);
 
-  Future<List<PartyRecord>> getSuppliers({bool includeInactive = false}) async {
-    return _getAll('suppliers', includeInactive: includeInactive);
-  }
+  Future<List<PartyRecord>> getSuppliers({bool includeInactive = false}) =>
+      getByType(PartyType.supplier, includeInactive: includeInactive);
 
-  Future<int> addCustomer({required String name, String? phone}) async {
-    return _insert('customers', name: name, phone: phone);
-  }
+  Future<List<PartyRecord>> getEmployees({bool includeInactive = false}) =>
+      getByType(PartyType.employee, includeInactive: includeInactive);
 
-  Future<int> addSupplier({required String name, String? phone}) async {
-    return _insert('suppliers', name: name, phone: phone);
-  }
-
-  Future<void> setCustomerActive(int id, bool active) async {
-    await _setActive('customers', id, active);
-  }
-
-  Future<void> setSupplierActive(int id, bool active) async {
-    await _setActive('suppliers', id, active);
-  }
-
-  Future<List<PartyRecord>> _getAll(
-    String table, {
-    required bool includeInactive,
+  Future<List<PartyRecord>> getByType(
+    PartyType type, {
+    bool includeInactive = false,
   }) async {
     final db = await _db.database;
     final rows = await db.query(
-      table,
+      _tableFor(type),
       where: includeInactive ? null : 'active = 1',
       orderBy: 'name COLLATE NOCASE ASC',
     );
     return rows.map(PartyRecord.fromMap).toList();
   }
 
-  Future<int> _insert(
-    String table, {
+  Future<int> addCustomer({required String name, String? phone}) =>
+      add(PartyType.customer, name: name, phone: phone);
+
+  Future<int> addSupplier({required String name, String? phone}) =>
+      add(PartyType.supplier, name: name, phone: phone);
+
+  Future<int> addEmployee({required String name, String? phone}) =>
+      add(PartyType.employee, name: name, phone: phone);
+
+  Future<int> add(
+    PartyType type, {
     required String name,
     String? phone,
   }) async {
@@ -78,7 +74,7 @@ class PartiesRepository {
     }
     final db = await _db.database;
     return db.insert(
-      table,
+      _tableFor(type),
       {
         'name': cleanName,
         'phone': (phone == null || phone.trim().isEmpty) ? null : phone.trim(),
@@ -88,13 +84,59 @@ class PartiesRepository {
     );
   }
 
-  Future<void> _setActive(String table, int id, bool active) async {
+  Future<void> updateDetails(PartyType type, PartyRecord record) async {
+    if (record.id == null) {
+      throw ArgumentError('Party id is required for update.');
+    }
+    final cleanName = record.name.trim();
+    if (cleanName.isEmpty) {
+      throw ArgumentError('Name cannot be empty.');
+    }
+    final db = await _db.database;
+    final updated = await db.update(
+      _tableFor(type),
+      {
+        'name': cleanName,
+        'phone': (record.phone == null || record.phone!.trim().isEmpty)
+            ? null
+            : record.phone!.trim(),
+        'active': record.isActive ? 1 : 0,
+      },
+      where: 'id = ?',
+      whereArgs: [record.id],
+    );
+    if (updated == 0) {
+      throw StateError('Party not found: ${record.id}');
+    }
+  }
+
+  Future<void> setCustomerActive(int id, bool active) =>
+      setActive(PartyType.customer, id, active);
+
+  Future<void> setSupplierActive(int id, bool active) =>
+      setActive(PartyType.supplier, id, active);
+
+  Future<void> setEmployeeActive(int id, bool active) =>
+      setActive(PartyType.employee, id, active);
+
+  Future<void> setActive(PartyType type, int id, bool active) async {
     final db = await _db.database;
     await db.update(
-      table,
+      _tableFor(type),
       {'active': active ? 1 : 0},
       where: 'id = ?',
       whereArgs: [id],
     );
+  }
+
+  String _tableFor(PartyType type) {
+    switch (type) {
+      case PartyType.customer:
+        return 'customers';
+      case PartyType.supplier:
+        return 'suppliers';
+      case PartyType.employee:
+        return 'employees';
+    }
   }
 }
