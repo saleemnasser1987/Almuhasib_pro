@@ -8,7 +8,6 @@ class InvoiceReversalService {
   InvoiceReversalService({AppDatabase? database})
       : _db = database ?? AppDatabase.instance;
 
-  /// يلغي فاتورة مبيعات معتمدة (status -> void) ويعكس المخزون والصندوق والقيد.
   Future<void> voidSale(int saleId) async {
     await _db.transaction<void>((txn) async {
       final saleRows = await txn.query(
@@ -29,8 +28,9 @@ class InvoiceReversalService {
 
       final invoiceNumber = sale['invoice_number'] as String;
       final paidMinor = (sale['paid_minor'] as int?) ?? 0;
+      final paymentMethod = (sale['payment_method'] as String?) ?? 'cash';
+      final cashTxMethod = paymentMethod == 'bank' ? 'bank' : 'cash';
 
-      // 1) تحديث حالة الفاتورة إلى void
       await txn.update(
         'sales',
         {'status': 'void'},
@@ -38,7 +38,6 @@ class InvoiceReversalService {
         whereArgs: [saleId, 'posted'],
       );
 
-      // 2) إرجاع الكميات إلى المخزون وتسجيل حركة return
       final items = await txn.query(
         'sale_items',
         columns: ['id', 'product_id', 'qty_milli'],
@@ -63,16 +62,15 @@ class InvoiceReversalService {
         });
       }
 
-      // 3) تسجيل حركة صندوق عكسية إن وُجد مقبوض
       if (paidMinor > 0) {
         await txn.insert('cash_transactions', {
           'direction': 'out',
+          'payment_method': cashTxMethod,
           'amount_minor': paidMinor,
           'description': 'عكس مقبوضات فاتورة مبيعات ملغاة $invoiceNumber',
         });
       }
 
-      // 4) إنشاء قيد عكسي متوازن من القيد الأصلي
       await _postReversalJournal(
         txn,
         originalReference: 'SALE-$invoiceNumber',
@@ -82,7 +80,6 @@ class InvoiceReversalService {
     });
   }
 
-  /// يلغي فاتورة مشتريات معتمدة (status -> void) ويعكس المخزون والصندوق والقيد.
   Future<void> voidPurchase(int purchaseId) async {
     await _db.transaction<void>((txn) async {
       final purchaseRows = await txn.query(
@@ -103,8 +100,9 @@ class InvoiceReversalService {
 
       final invoiceNumber = purchase['invoice_number'] as String;
       final paidMinor = (purchase['paid_minor'] as int?) ?? 0;
+      final paymentMethod = (purchase['payment_method'] as String?) ?? 'cash';
+      final cashTxMethod = paymentMethod == 'bank' ? 'bank' : 'cash';
 
-      // 1) تحديث حالة الفاتورة إلى void
       await txn.update(
         'purchases',
         {'status': 'void'},
@@ -112,7 +110,6 @@ class InvoiceReversalService {
         whereArgs: [purchaseId, 'posted'],
       );
 
-      // 2) خصم الكميات من المخزون مع التحقق من عدم وجود سالب
       final items = await txn.query(
         'purchase_items',
         columns: ['id', 'product_id', 'qty_milli'],
@@ -147,16 +144,15 @@ class InvoiceReversalService {
         });
       }
 
-      // 3) تسجيل حركة صندوق عكسية إن وُجد مدفوع
       if (paidMinor > 0) {
         await txn.insert('cash_transactions', {
           'direction': 'in',
+          'payment_method': cashTxMethod,
           'amount_minor': paidMinor,
           'description': 'عكس مدفوعات فاتورة مشتريات ملغاة $invoiceNumber',
         });
       }
 
-      // 4) إنشاء قيد عكسي متوازن من القيد الأصلي
       await _postReversalJournal(
         txn,
         originalReference: 'PUR-$invoiceNumber',
