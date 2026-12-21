@@ -28,8 +28,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
 
   String _accountType = 'customer';
   String _paymentMethod = 'cash';
+  String _partialPaymentMethod = 'cash';
   int? _selectedAccountId;
-  String _selectedAccountName = 'عميل نقدي';
   String _invoiceNumber = 'INV-10000';
   bool _isDiscountPercent = false;
   bool _paidTouched = false;
@@ -105,8 +105,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   int get _totalMinor => (_subTotalMinor - _discountMinor).clamp(0, 1 << 50);
 
   int get _paidMinor {
-    if (_paymentMethod == 'credit') return 0;
-    if (!_paidTouched) return _totalMinor;
+    if (!_paidTouched) return _paymentMethod == 'credit' ? 0 : _totalMinor;
     final raw = double.tryParse(_paidCtrl.text.trim().replaceAll(',', '.')) ?? 0;
     return (raw * 100).round().clamp(0, _totalMinor);
   }
@@ -119,7 +118,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
 
   void _syncDefaultPaid() {
     if (_paymentMethod == 'credit') {
-      _paidCtrl.text = '0.00';
+      if (!_paidTouched) _paidCtrl.text = '0.00';
     } else if (!_paidTouched) {
       _paidCtrl.text = _fmtMinor(_totalMinor);
     }
@@ -246,7 +245,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       _showSnack('أضف صنفاً واحداً على الأقل قبل اعتماد الفاتورة.');
       return;
     }
-    if (_paymentMethod == 'credit' && _selectedAccountId == null) {
+    if (_paymentMethod == 'credit' && _paidMinor != _totalMinor && _selectedAccountId == null) {
       _showSnack('اختر حساباً (عميل / مورد / موظف) عند البيع الآجل.');
       return;
     }
@@ -260,13 +259,14 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           partyType: _accountType,
           partyId: _selectedAccountId,
           paymentMethod: _paymentMethod,
+          partialPaymentMethod: _paymentMethod == 'credit' ? _partialPaymentMethod : null,
           discountMinor: _discountMinor,
           paidMinor: _paidMinor,
           items: List<SaleItemInput>.from(_invoiceItems),
         ),
       );
       if (!mounted) return;
-      _showSnack('تم اعتماد الفاتورة #\${result.saleId} (\$_paymentMethod — \$_selectedAccountName) وترحيل القيد #\${result.journalEntryId}.');
+      _showSnack('تم اعتماد الفاتورة #\${result.saleId} وترحيل القيد #\${result.journalEntryId}.');
       setState(() {
         _invoiceItems.clear();
         _discountCtrl.text = '0';
@@ -316,7 +316,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _paymentMethod,
+                    initialValue: _paymentMethod,
                     dropdownColor: AppTheme.cardDark,
                     decoration: const InputDecoration(labelText: 'نوع الدفع'),
                     items: const [
@@ -328,9 +328,9 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       setState(() {
                         _paymentMethod = v ?? 'cash';
                         if (_paymentMethod == 'credit') {
-                          _paidTouched = true;
                           _paidCtrl.text = '0.00';
-                        } else if (!_paidTouched) {
+                        } else {
+                          _paidTouched = false;
                           _paidCtrl.text = _fmtMinor(_totalMinor);
                         }
                       });
@@ -340,7 +340,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _accountType,
+                    initialValue: _accountType,
                     dropdownColor: AppTheme.cardDark,
                     decoration: const InputDecoration(labelText: 'نوع الحساب'),
                     items: const [
@@ -352,7 +352,6 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       setState(() {
                         _accountType = v ?? 'customer';
                         _selectedAccountId = null;
-                        _selectedAccountName = _accountType == 'customer' ? 'عميل نقدي' : (_accountType == 'supplier' ? 'مورد' : 'موظف');
                       });
                     },
                   ),
@@ -360,13 +359,27 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               ],
             ),
           ),
+          if (_paymentMethod == 'credit')
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: DropdownButtonFormField<String>(
+                initialValue: _partialPaymentMethod,
+                dropdownColor: AppTheme.cardDark,
+                decoration: const InputDecoration(labelText: 'طريقة الدفعة الجزئية'),
+                items: const [
+                  DropdownMenuItem(value: 'cash', child: Text('كاش (الصندوق)')),
+                  DropdownMenuItem(value: 'bank', child: Text('بنكي / تحويل')),
+                ],
+                onChanged: (v) => setState(() => _partialPaymentMethod = v ?? 'cash'),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
             child: Row(
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int?>(
-                    value: _selectedAccountId,
+                    initialValue: _selectedAccountId,
                     dropdownColor: AppTheme.cardDark,
                     decoration: const InputDecoration(labelText: 'الحساب'),
                     items: [
@@ -378,13 +391,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                         (a) => DropdownMenuItem<int?>(value: a['id'] as int, child: Text((a['name'] as String?) ?? '')),
                       ),
                     ],
-                    onChanged: (val) {
-                      final match = accounts.where((a) => a['id'] == val).toList();
-                      setState(() {
-                        _selectedAccountId = val;
-                        _selectedAccountName = match.isEmpty ? (_accountType == 'customer' ? 'عميل نقدي' : 'حساب عام') : (match.first['name'] as String);
-                      });
-                    },
+                    onChanged: (val) => setState(() => _selectedAccountId = val),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -394,7 +401,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           ),
           Expanded(
             child: _invoiceItems.isEmpty
-                ? Center(child: Text('لا توجد بنود — \$_selectedAccountName'))
+                ? const Center(child: Text('لا توجد بنود'))
                 : ListView.separated(
                     itemCount: _invoiceItems.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
