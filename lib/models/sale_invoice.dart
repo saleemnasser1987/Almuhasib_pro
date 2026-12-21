@@ -17,6 +17,9 @@ class SaleItemInput {
 class SaleInvoiceDraft {
   final String invoiceNumber;
   final int? customerId;
+  final String partyType;
+  final int? partyId;
+  final String paymentMethod;
   final int discountMinor;
   final int paidMinor;
   final List<SaleItemInput> items;
@@ -24,6 +27,9 @@ class SaleInvoiceDraft {
   const SaleInvoiceDraft({
     required this.invoiceNumber,
     this.customerId,
+    this.partyType = 'customer',
+    this.partyId,
+    this.paymentMethod = 'cash',
     this.discountMinor = 0,
     required this.paidMinor,
     required this.items,

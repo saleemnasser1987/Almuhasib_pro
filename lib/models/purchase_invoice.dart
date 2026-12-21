@@ -17,6 +17,9 @@ class PurchaseItemInput {
 class PurchaseInvoiceDraft {
   final String invoiceNumber;
   final int? supplierId;
+  final String partyType;
+  final int? partyId;
+  final String paymentMethod;
   final int discountMinor;
   final int paidMinor;
   final List<PurchaseItemInput> items;
@@ -24,6 +27,9 @@ class PurchaseInvoiceDraft {
   const PurchaseInvoiceDraft({
     required this.invoiceNumber,
     this.supplierId,
+    this.partyType = 'supplier',
+    this.partyId,
+    this.paymentMethod = 'cash',
     this.discountMinor = 0,
     required this.paidMinor,
     required this.items,
