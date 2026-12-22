@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import '../core/database/app_database.dart';
+import '../repositories/parties_repository.dart';
+import '../repositories/reports_repository.dart';
 import '../theme/app_theme.dart';
-import '../services/local_db.dart';
 
 class SuppliersScreen extends StatefulWidget {
   const SuppliersScreen({super.key});
@@ -10,6 +13,8 @@ class SuppliersScreen extends StatefulWidget {
 }
 
 class _SuppliersScreenState extends State<SuppliersScreen> {
+  final _partiesRepo = PartiesRepository();
+  final _reportsRepo = ReportsRepository();
   List<Map<String, dynamic>> _suppliers = [];
 
   @override
@@ -19,8 +24,25 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   }
 
   Future<void> _loadSuppliers() async {
-    final list = await LocalDB.getSuppliers();
-    if (mounted) setState(() => _suppliers = list);
+    final parties = await _partiesRepo.getSuppliers();
+    final balances = await _reportsRepo.getPartyBalances(isCustomer: false);
+    final balanceMap = <int, int>{
+      for (final row in balances)
+        if (row['id'] is int) row['id'] as int: (row['balance_minor'] as int?) ?? 0,
+    };
+
+    final merged = parties
+        .map(
+          (s) => <String, dynamic>{
+            'id': s.id,
+            'name': s.name,
+            'phone': s.phone ?? '',
+            'balance_minor': balanceMap[s.id] ?? 0,
+          },
+        )
+        .toList();
+
+    if (mounted) setState(() => _suppliers = merged);
   }
 
   void _showAddSupplierDialog() {
@@ -71,13 +93,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentBlue),
             onPressed: () async {
-              if (nameCtrl.text.trim().isEmpty) return;
-              await LocalDB.addSupplier({
-                'name': nameCtrl.text.trim(),
-                'phone': phoneCtrl.text.trim(),
-                'address': addressCtrl.text.trim(),
-                'openingBalance': double.tryParse(openingCtrl.text) ?? 0,
-              });
+              final name = nameCtrl.text.trim();
+              if (name.isEmpty) return;
+              await _partiesRepo.addSupplier(
+                name: name,
+                phone: phoneCtrl.text.trim(),
+              );
               if (!ctx.mounted) return;
               Navigator.pop(ctx);
               await _loadSuppliers();
@@ -91,7 +112,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
   void _showSuppliersSheet({bool onlyWithBalance = false, bool allowDelete = false}) {
     final list = onlyWithBalance
-        ? _suppliers.where((s) => ((s['balance'] ?? 0) as num).toDouble() != 0).toList()
+        ? _suppliers.where((s) => ((s['balance_minor'] ?? 0) as int) != 0).toList()
         : _suppliers;
 
     showModalBottomSheet(
@@ -109,16 +130,25 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           itemCount: list.length,
           itemBuilder: (_, i) {
             final s = list[i];
-            final bal = ((s['balance'] ?? 0) as num).toDouble();
+            final balMinor = (s['balance_minor'] ?? 0) as int;
+            final bal = balMinor / 100.0;
             return Card(
               child: ListTile(
-                title: Text(s['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('هاتف: ${s['phone'] ?? '-'}  |  الرصيد: ${bal.toStringAsFixed(0)} ر.ي'),
+                title: Text((s['name'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('هاتف: ${(s['phone'] ?? '').toString().isEmpty ? '-' : s['phone']}  |  الرصيد: ${bal.toStringAsFixed(2)} ر.ي'),
                 trailing: allowDelete
                     ? IconButton(
                         icon: const Icon(Icons.delete, color: Colors.redAccent),
                         onPressed: () async {
-                          await LocalDB.deleteSupplier(s['id'].toString());
+                          final id = s['id'] as int?;
+                          if (id != null) {
+                            try {
+                              final db = await AppDatabase.instance.database;
+                              await db.delete('suppliers', where: 'id = ?', whereArgs: [id]);
+                            } on DatabaseException {
+                              await _partiesRepo.setSupplierActive(id, false);
+                            }
+                          }
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
                           await _loadSuppliers();

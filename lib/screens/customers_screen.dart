@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import '../core/database/app_database.dart';
+import '../repositories/parties_repository.dart';
+import '../repositories/reports_repository.dart';
 import '../theme/app_theme.dart';
-import '../services/local_db.dart';
 
 class CustomersScreen extends StatefulWidget {
   const CustomersScreen({super.key});
@@ -10,6 +13,8 @@ class CustomersScreen extends StatefulWidget {
 }
 
 class _CustomersScreenState extends State<CustomersScreen> {
+  final _partiesRepo = PartiesRepository();
+  final _reportsRepo = ReportsRepository();
   List<Map<String, dynamic>> _customers = [];
 
   @override
@@ -19,8 +24,25 @@ class _CustomersScreenState extends State<CustomersScreen> {
   }
 
   Future<void> _loadCustomers() async {
-    final list = await LocalDB.getCustomers();
-    if (mounted) setState(() => _customers = list);
+    final parties = await _partiesRepo.getCustomers();
+    final balances = await _reportsRepo.getPartyBalances(isCustomer: true);
+    final balanceMap = <int, int>{
+      for (final row in balances)
+        if (row['id'] is int) row['id'] as int: (row['balance_minor'] as int?) ?? 0,
+    };
+
+    final merged = parties
+        .map(
+          (p) => <String, dynamic>{
+            'id': p.id,
+            'name': p.name,
+            'phone': p.phone ?? '',
+            'balance_minor': balanceMap[p.id] ?? 0,
+          },
+        )
+        .toList();
+
+    if (mounted) setState(() => _customers = merged);
   }
 
   void _showAddCustomerDialog() {
@@ -71,13 +93,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentBlue),
             onPressed: () async {
-              if (nameCtrl.text.trim().isEmpty) return;
-              await LocalDB.addCustomer({
-                'name': nameCtrl.text.trim(),
-                'phone': phoneCtrl.text.trim(),
-                'address': addressCtrl.text.trim(),
-                'openingBalance': double.tryParse(openingCtrl.text) ?? 0,
-              });
+              final name = nameCtrl.text.trim();
+              if (name.isEmpty) return;
+              await _partiesRepo.addCustomer(
+                name: name,
+                phone: phoneCtrl.text.trim(),
+              );
               if (!ctx.mounted) return;
               Navigator.pop(ctx);
               await _loadCustomers();
@@ -91,7 +112,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
   void _showCustomersSheet({bool onlyWithBalance = false, bool allowDelete = false}) {
     final list = onlyWithBalance
-        ? _customers.where((c) => ((c['balance'] ?? 0) as num).toDouble() != 0).toList()
+        ? _customers.where((c) => ((c['balance_minor'] ?? 0) as int) != 0).toList()
         : _customers;
 
     showModalBottomSheet(
@@ -109,16 +130,25 @@ class _CustomersScreenState extends State<CustomersScreen> {
           itemCount: list.length,
           itemBuilder: (_, i) {
             final c = list[i];
-            final bal = ((c['balance'] ?? 0) as num).toDouble();
+            final balMinor = (c['balance_minor'] ?? 0) as int;
+            final bal = balMinor / 100.0;
             return Card(
               child: ListTile(
-                title: Text(c['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('هاتف: ${c['phone'] ?? '-'}  |  الرصيد: ${bal.toStringAsFixed(0)} ر.ي'),
+                title: Text((c['name'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('هاتف: ${(c['phone'] ?? '').toString().isEmpty ? '-' : c['phone']}  |  الرصيد: ${bal.toStringAsFixed(2)} ر.ي'),
                 trailing: allowDelete
                     ? IconButton(
                         icon: const Icon(Icons.delete, color: Colors.redAccent),
                         onPressed: () async {
-                          await LocalDB.deleteCustomer(c['id'].toString());
+                          final id = c['id'] as int?;
+                          if (id != null) {
+                            try {
+                              final db = await AppDatabase.instance.database;
+                              await db.delete('customers', where: 'id = ?', whereArgs: [id]);
+                            } on DatabaseException {
+                              await _partiesRepo.setCustomerActive(id, false);
+                            }
+                          }
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
                           await _loadCustomers();

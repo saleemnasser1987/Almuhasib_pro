@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/app_lock_service.dart';
 import '../theme/app_theme.dart';
-import '../services/local_db.dart';
+import '../core/database/app_database.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -336,12 +336,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final snapshot = {
       'exportedAt': DateTime.now().toIso8601String(),
       'settings': _config,
-      'products': await LocalDB.getProducts(),
-      'sales': await LocalDB.getSales(),
-      'purchases': await LocalDB.getPurchases(),
-      'customers': await LocalDB.getCustomers(),
-      'suppliers': await LocalDB.getSuppliers(),
-      'expenses': await LocalDB.getExpenses(),
+      'products': await (await AppDatabase.instance.database).query('products'),
+      'sales': await (await AppDatabase.instance.database).query('sales'),
+      'purchases': await (await AppDatabase.instance.database).query('purchases'),
+      'customers': await (await AppDatabase.instance.database).query('customers'),
+      'suppliers': await (await AppDatabase.instance.database).query('suppliers'),
+      'expenses': await (await AppDatabase.instance.database).query('expenses'),
     };
     await prefs.setString('local_backup_snapshot_v1', jsonEncode(snapshot));
     final nowStr = DateTime.now().toIso8601String().substring(0, 16);
