@@ -45,6 +45,24 @@ void main() {
     });
 
     Future<void> expectJournalBalanced(String reference) async {
+      final entryRows = await db.query(
+        'journal_entries',
+        columns: ['id'],
+        where: 'reference = ?',
+        whereArgs: [reference],
+      );
+      final entryCount = entryRows.length;
+
+      final linesCount = entryCount == 0
+          ? 0
+          : (Sqflite.firstIntValue(
+                await db.rawQuery(
+                  'SELECT COUNT(*) FROM journal_lines WHERE entry_id = ?',
+                  [entryRows.first['id']],
+                ),
+              ) ??
+              0);
+
       final rows = await db.rawQuery('''
         SELECT
           COALESCE(SUM(jl.debit_minor), 0) AS total_debit,
@@ -56,8 +74,27 @@ void main() {
 
       final debit = (rows.first['total_debit'] as int?) ?? 0;
       final credit = (rows.first['total_credit'] as int?) ?? 0;
-      expect(debit, greaterThan(0));
-      expect(debit, equals(credit));
+
+      if (debit <= 0 || debit != credit) {
+        // يظهر في سجل CI لتشخيص غياب القيد أو غياب الأسطر المرتبطة به
+        // ignore: avoid_print
+        print(
+          'JOURNAL_DEBUG ref=$reference entries=$entryCount lines=$linesCount debit=$debit credit=$credit',
+        );
+      }
+
+      expect(
+        debit,
+        greaterThan(0),
+        reason:
+            'Journal for $reference has no debit lines (entries=$entryCount, lines=$linesCount, debit=$debit, credit=$credit)',
+      );
+      expect(
+        debit,
+        equals(credit),
+        reason:
+            'Journal for $reference is unbalanced (entries=$entryCount, lines=$linesCount, debit=$debit, credit=$credit)',
+      );
     }
 
     test('posts cash sale, updates stock/cash, and balances journal', () async {
