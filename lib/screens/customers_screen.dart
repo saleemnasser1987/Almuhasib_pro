@@ -45,6 +45,74 @@ class _CustomersScreenState extends State<CustomersScreen> {
     if (mounted) setState(() => _customers = merged);
   }
 
+  Future<bool> _hasCustomerTransactions(Database db, int id) async {
+    final salesCount = Sqflite.firstIntValue(
+          await db.rawQuery(
+            '''
+            SELECT COUNT(*) FROM sales
+            WHERE customer_id = ? OR (party_type = 'customer' AND party_id = ?)
+            ''',
+            [id, id],
+          ),
+        ) ??
+        0;
+    if (salesCount > 0) return true;
+
+    final purchasesRefCount = Sqflite.firstIntValue(
+          await db.rawQuery(
+            '''
+            SELECT COUNT(*) FROM purchases
+            WHERE party_type = 'customer' AND party_id = ?
+            ''',
+            [id],
+          ),
+        ) ??
+        0;
+    return purchasesRefCount > 0;
+  }
+
+  Future<void> _deleteCustomerSafely(BuildContext ctx, Map<String, dynamic> c) async {
+    final id = c['id'] as int?;
+    final balMinor = (c['balance_minor'] ?? 0) as int;
+    if (id == null) return;
+
+    final db = await AppDatabase.instance.database;
+    final hasTx = await _hasCustomerTransactions(db, id);
+
+    if (balMinor != 0 || hasTx) {
+      if (!ctx.mounted) return;
+      Navigator.pop(ctx);
+      if (!mounted) return;
+      final balText = (balMinor / 100).toStringAsFixed(2);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'لا يمكن حذف العميل لوجود تعاملات سابقة أو رصيد متبقٍ ($balText ر.ي). يمكنك تعطيله فقط بعد تصفية الحساب.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await db.delete('customers', where: 'id = ?', whereArgs: [id]);
+      if (!ctx.mounted) return;
+      Navigator.pop(ctx);
+      await _loadCustomers();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حذف العميل بنجاح.')),
+      );
+    } on DatabaseException {
+      if (!ctx.mounted) return;
+      Navigator.pop(ctx);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر حذف العميل لارتباطه بسجلات محاسبية.')),
+      );
+    }
+  }
+
   void _showAddCustomerDialog() {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
@@ -139,20 +207,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 trailing: allowDelete
                     ? IconButton(
                         icon: const Icon(Icons.delete, color: Colors.redAccent),
-                        onPressed: () async {
-                          final id = c['id'] as int?;
-                          if (id != null) {
-                            try {
-                              final db = await AppDatabase.instance.database;
-                              await db.delete('customers', where: 'id = ?', whereArgs: [id]);
-                            } on DatabaseException {
-                              await _partiesRepo.setCustomerActive(id, false);
-                            }
-                          }
-                          if (!ctx.mounted) return;
-                          Navigator.pop(ctx);
-                          await _loadCustomers();
-                        },
+                        onPressed: () => _deleteCustomerSafely(ctx, c),
                       )
                     : null,
               ),

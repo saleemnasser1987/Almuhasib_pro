@@ -45,6 +45,74 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     if (mounted) setState(() => _suppliers = merged);
   }
 
+  Future<bool> _hasSupplierTransactions(Database db, int id) async {
+    final purchaseCount = Sqflite.firstIntValue(
+          await db.rawQuery(
+            '''
+            SELECT COUNT(*) FROM purchases
+            WHERE supplier_id = ? OR (party_type = 'supplier' AND party_id = ?)
+            ''',
+            [id, id],
+          ),
+        ) ??
+        0;
+    if (purchaseCount > 0) return true;
+
+    final salesRefCount = Sqflite.firstIntValue(
+          await db.rawQuery(
+            '''
+            SELECT COUNT(*) FROM sales
+            WHERE party_type = 'supplier' AND party_id = ?
+            ''',
+            [id],
+          ),
+        ) ??
+        0;
+    return salesRefCount > 0;
+  }
+
+  Future<void> _deleteSupplierSafely(BuildContext ctx, Map<String, dynamic> s) async {
+    final id = s['id'] as int?;
+    final balMinor = (s['balance_minor'] ?? 0) as int;
+    if (id == null) return;
+
+    final db = await AppDatabase.instance.database;
+    final hasTx = await _hasSupplierTransactions(db, id);
+
+    if (balMinor != 0 || hasTx) {
+      if (!ctx.mounted) return;
+      Navigator.pop(ctx);
+      if (!mounted) return;
+      final balText = (balMinor / 100).toStringAsFixed(2);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'لا يمكن حذف المورد لوجود تعاملات سابقة أو رصيد متبقٍ ($balText ر.ي). يمكنك تعطيله فقط بعد تصفية الحساب.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await db.delete('suppliers', where: 'id = ?', whereArgs: [id]);
+      if (!ctx.mounted) return;
+      Navigator.pop(ctx);
+      await _loadSuppliers();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حذف المورد بنجاح.')),
+      );
+    } on DatabaseException {
+      if (!ctx.mounted) return;
+      Navigator.pop(ctx);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر حذف المورد لارتباطه بسجلات محاسبية.')),
+      );
+    }
+  }
+
   void _showAddSupplierDialog() {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
@@ -139,20 +207,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                 trailing: allowDelete
                     ? IconButton(
                         icon: const Icon(Icons.delete, color: Colors.redAccent),
-                        onPressed: () async {
-                          final id = s['id'] as int?;
-                          if (id != null) {
-                            try {
-                              final db = await AppDatabase.instance.database;
-                              await db.delete('suppliers', where: 'id = ?', whereArgs: [id]);
-                            } on DatabaseException {
-                              await _partiesRepo.setSupplierActive(id, false);
-                            }
-                          }
-                          if (!ctx.mounted) return;
-                          Navigator.pop(ctx);
-                          await _loadSuppliers();
-                        },
+                        onPressed: () => _deleteSupplierSafely(ctx, s),
                       )
                     : null,
               ),
