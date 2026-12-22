@@ -16,7 +16,7 @@ class InsufficientStockException implements Exception {
 
   @override
   String toString() =>
-      'Insufficient stock for product \$productId: requested \$requestedMilli, available \$availableMilli';
+      'Insufficient stock for product $productId: requested $requestedMilli, available $availableMilli';
 }
 
 class SalesRepository {
@@ -47,10 +47,10 @@ class SalesRepository {
           limit: 1,
         );
         if (rows.isEmpty) {
-          throw StateError('\$table not found: \$partyId');
+          throw StateError('$table not found: $partyId');
         }
         if ((rows.first['active'] as int?) != 1) {
-          throw StateError('\$table is inactive: \$partyId');
+          throw StateError('$table is inactive: $partyId');
         }
       }
 
@@ -61,7 +61,7 @@ class SalesRepository {
       for (final item in draft.items) {
         if (item.qtyMilli <= 0 || item.unitPriceMinor < 0) {
           throw ArgumentError(
-            'Invalid item quantity or price for product \${item.productId}',
+            'Invalid item quantity or price for product ${item.productId}',
           );
         }
 
@@ -73,12 +73,12 @@ class SalesRepository {
           limit: 1,
         );
         if (prodRows.isEmpty) {
-          throw StateError('Product not found: \${item.productId}');
+          throw StateError('Product not found: ${item.productId}');
         }
 
         final prod = prodRows.first;
         if ((prod['active'] as int?) != 1) {
-          throw StateError('Product is inactive: \${item.productId}');
+          throw StateError('Product is inactive: ${item.productId}');
         }
 
         final availableMilli = (prod['stock_milli'] as int?) ?? 0;
@@ -184,7 +184,7 @@ class SalesRepository {
           'payment_method': effectiveMethod,
           'amount_minor': draft.paidMinor,
           'sale_id': saleId,
-          'description': 'مقبوضات فاتورة مبيعات \${draft.invoiceNumber.trim()} (\$effectiveMethod)',
+          'description': 'مقبوضات فاتورة مبيعات ${draft.invoiceNumber.trim()} ($effectiveMethod)',
         });
       }
 
@@ -192,8 +192,8 @@ class SalesRepository {
       final entryId = await txn.insert(
         'journal_entries',
         {
-          'reference': 'SALE-\${draft.invoiceNumber.trim()}',
-          'description': 'قيد اعتماد فاتورة مبيعات \${draft.invoiceNumber.trim()}',
+          'reference': 'SALE-${draft.invoiceNumber.trim()}',
+          'description': 'قيد اعتماد فاتورة مبيعات ${draft.invoiceNumber.trim()}',
         },
         conflictAlgorithm: ConflictAlgorithm.abort,
       );
@@ -243,7 +243,7 @@ class SalesRepository {
       final totalDebit = lines.fold<int>(0, (sum, l) => sum + l.debitMinor);
       final totalCredit = lines.fold<int>(0, (sum, l) => sum + l.creditMinor);
       if (totalDebit != totalCredit) {
-        throw StateError('Unbalanced journal entry: debit=\$totalDebit, credit=\$totalCredit');
+        throw StateError('Unbalanced journal entry: debit=$totalDebit, credit=$totalCredit');
       }
 
       for (final line in lines) {
@@ -277,16 +277,16 @@ class SalesRepository {
       throw ArgumentError('Discount cannot be negative.');
     }
     if (!const {'cash', 'credit', 'bank'}.contains(draft.paymentMethod)) {
-      throw ArgumentError('Unsupported payment method: \${draft.paymentMethod}');
+      throw ArgumentError('Unsupported payment method: ${draft.paymentMethod}');
     }
     if (draft.partialPaymentMethod != null &&
         !const {'cash', 'bank'}.contains(draft.partialPaymentMethod)) {
       throw ArgumentError(
-        'Unsupported partial payment method: \${draft.partialPaymentMethod}',
+        'Unsupported partial payment method: ${draft.partialPaymentMethod}',
       );
     }
     if (!const {'customer', 'supplier', 'employee'}.contains(draft.partyType)) {
-      throw ArgumentError('Unsupported party type: \${draft.partyType}');
+      throw ArgumentError('Unsupported party type: ${draft.partyType}');
     }
   }
 }
