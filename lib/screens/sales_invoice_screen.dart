@@ -75,7 +75,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       _customers = customers;
       _suppliers = suppliers;
       _employees = employees;
-      _invoiceNumber = 'INV-\${10000 + nextId}';
+      _invoiceNumber = 'INV-${10000 + nextId}';
     });
   }
 
@@ -158,7 +158,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.cardDark,
-        title: Text('تعديل: \${current.description}'),
+        title: Text('تعديل: ${current.description}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -227,7 +227,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             final p = _availableProducts[i];
             return ListTile(
               title: Text(p.name),
-              subtitle: Text('متاح: \${_fmtMilli(p.stockMilli)} | سعر: \${_fmtMinor(p.sellPriceMinor)}'),
+              subtitle: Text('متاح: ${_fmtMilli(p.stockMilli)} | سعر: ${_fmtMinor(p.sellPriceMinor)}'),
               onTap: () {
                 Navigator.pop(ctx);
                 _addProductToInvoice(p, 1000);
@@ -266,7 +266,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
         ),
       );
       if (!mounted) return;
-      _showSnack('تم اعتماد الفاتورة #\${result.saleId} وترحيل القيد #\${result.journalEntryId}.');
+      _showSnack('تم اعتماد الفاتورة #${result.saleId} وترحيل القيد #${result.journalEntryId}.');
       setState(() {
         _invoiceItems.clear();
         _discountCtrl.text = '0';
@@ -276,13 +276,13 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       await _loadInitialData();
     } on InsufficientStockException catch (e) {
       if (!mounted) return;
-      _showSnack('الكمية غير متوفرة للصنف #\${e.productId}: المطلوب \${_fmtMilli(e.requestedMilli)} والمتاح \${_fmtMilli(e.availableMilli)}.');
+      _showSnack('الكمية غير متوفرة للصنف #${e.productId}: المطلوب ${_fmtMilli(e.requestedMilli)} والمتاح ${_fmtMilli(e.availableMilli)}.');
     } on DatabaseException catch (e) {
       if (!mounted) return;
       _showSnack(e.isUniqueConstraintError() ? 'رقم الفاتورة مستخدم مسبقاً.' : 'تعذر اعتماد الفاتورة في قاعدة البيانات.');
     } catch (e) {
       if (!mounted) return;
-      _showSnack('تعذر اعتماد الفاتورة: \$e');
+      _showSnack('تعذر اعتماد الفاتورة: $e');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -307,7 +307,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   Widget build(BuildContext context) {
     final accounts = _activeAccountList;
     return Scaffold(
-      appBar: AppBar(title: Text('فاتورة مبيعات — \$_invoiceNumber')),
+      appBar: AppBar(title: Text('فاتورة مبيعات — $_invoiceNumber')),
       body: Column(
         children: [
           Padding(
@@ -316,9 +316,9 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    initialValue: _paymentMethod,
+                    value: _paymentMethod,
                     dropdownColor: AppTheme.cardDark,
-                    decoration: const InputDecoration(labelText: 'نوع الدفع'),
+                    decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'نوع الدفع', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: const [
                       DropdownMenuItem(value: 'cash', child: Text('نقدي (الصندوق)')),
                       DropdownMenuItem(value: 'credit', child: Text('آجل')),
@@ -340,9 +340,9 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    initialValue: _accountType,
+                    value: _accountType,
                     dropdownColor: AppTheme.cardDark,
-                    decoration: const InputDecoration(labelText: 'نوع الحساب'),
+                    decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'نوع الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: const [
                       DropdownMenuItem(value: 'customer', child: Text('عميل')),
                       DropdownMenuItem(value: 'supplier', child: Text('مورد')),
@@ -363,9 +363,9 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: DropdownButtonFormField<String>(
-                initialValue: _partialPaymentMethod,
+                value: _partialPaymentMethod,
                 dropdownColor: AppTheme.cardDark,
-                decoration: const InputDecoration(labelText: 'طريقة الدفعة الجزئية'),
+                decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'طريقة الدفعة الجزئية', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                 items: const [
                   DropdownMenuItem(value: 'cash', child: Text('كاش (الصندوق)')),
                   DropdownMenuItem(value: 'bank', child: Text('بنكي / تحويل')),
@@ -379,9 +379,9 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int?>(
-                    initialValue: _selectedAccountId,
+                    value: _selectedAccountId,
                     dropdownColor: AppTheme.cardDark,
-                    decoration: const InputDecoration(labelText: 'الحساب'),
+                    decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: [
                       DropdownMenuItem<int?>(
                         value: null,
@@ -394,7 +394,9 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                     onChanged: (val) => setState(() => _selectedAccountId = val),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
+                IconButton(tooltip: 'تحديث الحسابات', icon: const Icon(Icons.refresh), onPressed: _loadInitialData),
+                const SizedBox(width: 4),
                 FilledButton.icon(onPressed: _pickProductSheet, icon: const Icon(Icons.add), label: const Text('صنف')),
               ],
             ),
@@ -409,7 +411,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       final item = _invoiceItems[i];
                       return ListTile(
                         title: Text(item.description),
-                        subtitle: Text('كمية: \${_fmtMilli(item.qtyMilli)} × \${_fmtMinor(item.unitPriceMinor)}'),
+                        subtitle: Text('كمية: ${_fmtMilli(item.qtyMilli)} × ${_fmtMinor(item.unitPriceMinor)}'),
                         onTap: () => _editItemDialog(i),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -496,7 +498,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                         controller: _paidCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(color: Colors.black87),
-                        decoration: _bottomFieldDecoration('المدفوع (\${_fmtMinor(_paidMinor)})'),
+                        decoration: _bottomFieldDecoration('المدفوع (${_fmtMinor(_paidMinor)})'),
                         onChanged: (_) {
                           _paidTouched = true;
                           setState(() {});
@@ -509,7 +511,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('الإجمالي: \${_fmtMinor(_totalMinor)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    Text('الإجمالي: ${_fmtMinor(_totalMinor)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                     FilledButton(onPressed: _submitting ? null : _postSale, child: Text(_submitting ? 'جاري الاعتماد...' : 'اعتماد الفاتورة')),
                   ],
                 ),

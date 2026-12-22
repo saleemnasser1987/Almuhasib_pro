@@ -74,7 +74,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       _suppliers = suppliers;
       _customers = customers;
       _employees = employees;
-      _invoiceNumber = 'PUR-\${5000 + nextId}';
+      _invoiceNumber = 'PUR-${5000 + nextId}';
     });
   }
 
@@ -154,7 +154,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.cardDark,
-        title: Text('تعديل: \${current.description}'),
+        title: Text('تعديل: ${current.description}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -223,7 +223,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             final p = _products[i];
             return ListTile(
               title: Text(p.name),
-              subtitle: Text('تكلفة حالية: \${_fmtMinor(p.buyPriceMinor)} | رصيد: \${_fmtMilli(p.stockMilli)}'),
+              subtitle: Text('تكلفة حالية: ${_fmtMinor(p.buyPriceMinor)} | رصيد: ${_fmtMilli(p.stockMilli)}'),
               onTap: () {
                 Navigator.pop(ctx);
                 _addProduct(p, 1000);
@@ -262,7 +262,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         ),
       );
       if (!mounted) return;
-      _showSnack('تم اعتماد المشتريات #\${result.purchaseId} وترحيل القيد #\${result.journalEntryId}.');
+      _showSnack('تم اعتماد المشتريات #${result.purchaseId} وترحيل القيد #${result.journalEntryId}.');
       setState(() {
         _items.clear();
         _discountCtrl.text = '0';
@@ -275,7 +275,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       _showSnack(e.isUniqueConstraintError() ? 'رقم الفاتورة مستخدم مسبقاً.' : 'تعذر اعتماد فاتورة المشتريات.');
     } catch (e) {
       if (!mounted) return;
-      _showSnack('تعذر اعتماد الفاتورة: \$e');
+      _showSnack('تعذر اعتماد الفاتورة: $e');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -300,7 +300,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   Widget build(BuildContext context) {
     final accounts = _activeAccountList;
     return Scaffold(
-      appBar: AppBar(title: Text('فاتورة مشتريات — \$_invoiceNumber')),
+      appBar: AppBar(title: Text('فاتورة مشتريات — $_invoiceNumber')),
       body: Column(
         children: [
           Padding(
@@ -309,9 +309,9 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    initialValue: _paymentMethod,
+                    value: _paymentMethod,
                     dropdownColor: AppTheme.cardDark,
-                    decoration: const InputDecoration(labelText: 'نوع الدفع'),
+                    decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'نوع الدفع', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: const [
                       DropdownMenuItem(value: 'cash', child: Text('نقدي (الصندوق)')),
                       DropdownMenuItem(value: 'credit', child: Text('آجل')),
@@ -333,9 +333,9 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    initialValue: _accountType,
+                    value: _accountType,
                     dropdownColor: AppTheme.cardDark,
-                    decoration: const InputDecoration(labelText: 'نوع الحساب'),
+                    decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'نوع الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: const [
                       DropdownMenuItem(value: 'supplier', child: Text('مورد')),
                       DropdownMenuItem(value: 'customer', child: Text('عميل')),
@@ -356,9 +356,9 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: DropdownButtonFormField<String>(
-                initialValue: _partialPaymentMethod,
+                value: _partialPaymentMethod,
                 dropdownColor: AppTheme.cardDark,
-                decoration: const InputDecoration(labelText: 'طريقة الدفعة الجزئية'),
+                decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'طريقة الدفعة الجزئية', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                 items: const [
                   DropdownMenuItem(value: 'cash', child: Text('كاش (الصندوق)')),
                   DropdownMenuItem(value: 'bank', child: Text('بنكي / تحويل')),
@@ -372,9 +372,9 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int?>(
-                    initialValue: _selectedAccountId,
+                    value: _selectedAccountId,
                     dropdownColor: AppTheme.cardDark,
-                    decoration: const InputDecoration(labelText: 'الحساب'),
+                    decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: [
                       DropdownMenuItem<int?>(
                         value: null,
@@ -387,7 +387,9 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                     onChanged: (val) => setState(() => _selectedAccountId = val),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
+                IconButton(tooltip: 'تحديث الحسابات', icon: const Icon(Icons.refresh), onPressed: _load),
+                const SizedBox(width: 4),
                 FilledButton.icon(onPressed: _pickProduct, icon: const Icon(Icons.add), label: const Text('صنف')),
               ],
             ),
@@ -402,7 +404,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                       final item = _items[i];
                       return ListTile(
                         title: Text(item.description),
-                        subtitle: Text('كمية: \${_fmtMilli(item.qtyMilli)} × \${_fmtMinor(item.unitCostMinor)}'),
+                        subtitle: Text('كمية: ${_fmtMilli(item.qtyMilli)} × ${_fmtMinor(item.unitCostMinor)}'),
                         onTap: () => _editItemDialog(i),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -480,7 +482,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                         controller: _paidCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(color: Colors.black87),
-                        decoration: _bottomFieldDecoration('المدفوع (\${_fmtMinor(_paidMinor)})'),
+                        decoration: _bottomFieldDecoration('المدفوع (${_fmtMinor(_paidMinor)})'),
                         onChanged: (_) {
                           _paidTouched = true;
                           setState(() {});
@@ -493,7 +495,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('الإجمالي: \${_fmtMinor(_totalMinor)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    Text('الإجمالي: ${_fmtMinor(_totalMinor)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                     FilledButton(onPressed: _submitting ? null : _postPurchase, child: Text(_submitting ? 'جاري الاعتماد...' : 'اعتماد الفاتورة')),
                   ],
                 ),
