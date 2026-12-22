@@ -58,10 +58,10 @@ class AppDatabase {
           await _migrateV1ToV2(db);
           return;
         }
-        throw StateError('Missing database migration: \$from -> \$to');
+        throw StateError('Missing database migration: $from -> $to');
       },
       onDowngrade: (db, from, to) async {
-        throw StateError('Database downgrade is not supported: \$from -> \$to');
+        throw StateError('Database downgrade is not supported: $from -> $to');
       },
     );
   }
