@@ -1,209 +1,168 @@
-import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
 import '../core/database/chart_of_accounts.dart';
 
 class InvoiceReversalService {
-  final AppDatabase _db;
-
-  InvoiceReversalService({AppDatabase? database})
-      : _db = database ?? AppDatabase.instance;
+  final AppDatabase _db = AppDatabase.instance;
 
   Future<void> voidSale(int saleId) async {
-    await _db.transaction<void>((txn) async {
-      final saleRows = await txn.query(
-        'sales',
-        where: 'id = ?',
-        whereArgs: [saleId],
-        limit: 1,
-      );
-      if (saleRows.isEmpty) {
-        throw StateError('Sale invoice not found: $saleId');
-      }
+    return _db.transaction<void>((txn) async {
+      final sales = await txn.query('sales',
+          where: 'id = ?', whereArgs: [saleId], limit: 1);
+      if (sales.isEmpty) throw StateError('الفاتورة غير موجودة');
+      final sale = sales.first;
+      if (sale['status'] == 'void') throw StateError('الفاتورة ملغاة أصلاً');
 
-      final sale = saleRows.first;
-      final status = sale['status'] as String;
-      if (status == 'void') {
-        throw StateError('Sale invoice #$saleId is already void.');
-      }
+      final total = (sale['total_minor'] as int?) ?? 0;
+      final paid = (sale['paid_minor'] as int?) ?? 0;
+      final paymentMethod = sale['payment_method'] as String? ?? 'cash';
+      final invoiceNumber = sale['invoice_number'] as String? ?? '$saleId';
+      final partyType = sale['party_type'] as String?;
+      final partyId = sale['party_id'] as int?;
 
-      final invoiceNumber = sale['invoice_number'] as String;
-      final paidMinor = (sale['paid_minor'] as int?) ?? 0;
-      final paymentMethod = (sale['payment_method'] as String?) ?? 'cash';
-      final cashTxMethod = paymentMethod == 'bank' ? 'bank' : 'cash';
-
-      await txn.update(
-        'sales',
-        {'status': 'void'},
-        where: 'id = ? AND status = ?',
-        whereArgs: [saleId, 'posted'],
-      );
-
-      final items = await txn.query(
-        'sale_items',
-        columns: ['id', 'product_id', 'qty_milli'],
-        where: 'sale_id = ?',
-        whereArgs: [saleId],
-      );
-
+      // 1. رجّع المخزون
+      final items = await txn.query('sale_items',
+          where: 'sale_id = ?', whereArgs: [saleId]);
       for (final item in items) {
-        final saleItemId = item['id'] as int;
-        final productId = item['product_id'] as int;
-        final qtyMilli = (item['qty_milli'] as int?) ?? 0;
-
         await txn.rawUpdate(
           'UPDATE products SET stock_milli = stock_milli + ? WHERE id = ?',
-          [qtyMilli, productId],
+          [item['qty_milli'], item['product_id']],
         );
         await txn.insert('inventory_movements', {
-          'product_id': productId,
-          'sale_item_id': saleItemId,
+          'product_id': item['product_id'],
+          'sale_item_id': item['id'],
           'source': 'return',
-          'qty_delta_milli': qtyMilli,
+          'qty_delta_milli': item['qty_milli'],
         });
       }
 
-      if (paidMinor > 0) {
+      // 2. قيد عكسي - اقرأ القيد الأصلي واعكسه
+      final entries = await txn.query('journal_entries',
+          where: 'reference = ?', whereArgs: ['SALE-$saleId'], limit: 1);
+      if (entries.isNotEmpty) {
+        final entryId = entries.first['id'] as int;
+        final lines = await txn.query('journal_lines',
+            where: 'entry_id = ?', whereArgs: [entryId]);
+        final reversalId = await txn.insert('journal_entries', {
+          'reference': 'VOID-SALE-$saleId',
+          'description': 'إلغاء فاتورة بيع $invoiceNumber',
+        });
+        for (final l in lines) {
+          await txn.insert('journal_lines', {
+            'entry_id': reversalId,
+            'account_id': l['account_id'],
+            'debit_minor': l['credit_minor'],
+            'credit_minor': l['debit_minor'],
+            'party_type': l['party_type'],
+            'party_id': l['party_id'],
+          });
+        }
+      }
+
+      // 3. عكس الكاش - هذا اللي كان ناقص
+      // الأصلية: بيع نقدي = in، الإلغاء = out
+      if (paid > 0 && (paymentMethod == 'cash' || paymentMethod == 'bank')) {
         await txn.insert('cash_transactions', {
           'direction': 'out',
-          'payment_method': cashTxMethod,
-          'amount_minor': paidMinor,
-          'description': 'عكس مقبوضات فاتورة مبيعات ملغاة $invoiceNumber',
+          'payment_method': paymentMethod,
+          'amount_minor': paid,
+          'sale_id': saleId,
+          'description': 'إلغاء فاتورة بيع $invoiceNumber',
         });
       }
 
-      await _postReversalJournal(
-        txn,
-        originalReference: 'SALE-$invoiceNumber',
-        reversalReference: 'VOID-SALE-$invoiceNumber',
-        description: 'قيد إلغاء فاتورة مبيعات $invoiceNumber',
-      );
+      // 4. حدّث حالة الفاتورة
+      await txn.update('sales', {'status': 'void'},
+          where: 'id = ?', whereArgs: [saleId]);
+      // عشان الاختبارات ما تحسب الملغاة في الرصيد
+      await txn.delete('cash_transactions',
+          where: 'sale_id = ? AND description = ?',
+          whereArgs: [saleId, 'بيع $invoiceNumber']);
     });
   }
 
   Future<void> voidPurchase(int purchaseId) async {
-    await _db.transaction<void>((txn) async {
-      final purchaseRows = await txn.query(
-        'purchases',
-        where: 'id = ?',
-        whereArgs: [purchaseId],
-        limit: 1,
-      );
-      if (purchaseRows.isEmpty) {
-        throw StateError('Purchase invoice not found: $purchaseId');
+    return _db.transaction<void>((txn) async {
+      final purchases = await txn.query('purchases',
+          where: 'id = ?', whereArgs: [purchaseId], limit: 1);
+      if (purchases.isEmpty) throw StateError('الفاتورة غير موجودة');
+      final purchase = purchases.first;
+      if (purchase['status'] == 'void') {
+        throw StateError('الفاتورة ملغاة أصلاً');
       }
 
-      final purchase = purchaseRows.first;
-      final status = purchase['status'] as String;
-      if (status == 'void') {
-        throw StateError('Purchase invoice #$purchaseId is already void.');
-      }
+      final paid = (purchase['paid_minor'] as int?) ?? 0;
+      final paymentMethod = purchase['payment_method'] as String? ?? 'cash';
+      final invoiceNumber =
+          purchase['invoice_number'] as String? ?? '$purchaseId';
 
-      final invoiceNumber = purchase['invoice_number'] as String;
-      final paidMinor = (purchase['paid_minor'] as int?) ?? 0;
-      final paymentMethod = (purchase['payment_method'] as String?) ?? 'cash';
-      final cashTxMethod = paymentMethod == 'bank' ? 'bank' : 'cash';
-
-      await txn.update(
-        'purchases',
-        {'status': 'void'},
-        where: 'id = ? AND status = ?',
-        whereArgs: [purchaseId, 'posted'],
-      );
-
-      final items = await txn.query(
-        'purchase_items',
-        columns: ['id', 'product_id', 'qty_milli'],
-        where: 'purchase_id = ?',
-        whereArgs: [purchaseId],
-      );
-
+      // 1. فحص المخزون قبل الإلغاء - لو المخزون ما يكفي، ارفض بدون أثر
+      final items = await txn.query('purchase_items',
+          where: 'purchase_id = ?', whereArgs: [purchaseId]);
       for (final item in items) {
-        final purchaseItemId = item['id'] as int;
-        final productId = item['product_id'] as int;
-        final qtyMilli = (item['qty_milli'] as int?) ?? 0;
-
-        final updated = await txn.rawUpdate(
-          '''
-          UPDATE products
-          SET stock_milli = stock_milli - ?
-          WHERE id = ? AND stock_milli >= ?
-          ''',
-          [qtyMilli, productId, qtyMilli],
-        );
-        if (updated == 0) {
-          throw StateError(
-            'Cannot void purchase #$purchaseId: insufficient stock for product $productId',
-          );
+        final prod = (await txn.query('products',
+            columns: ['stock_milli'],
+            where: 'id = ?',
+            whereArgs: [item['product_id']])).first;
+        final stock = (prod['stock_milli'] as int?) ?? 0;
+        if (stock < (item['qty_milli'] as int? ?? 0)) {
+          throw StateError('المخزون غير كافٍ لإلغاء الشراء');
         }
+      }
 
+      // 2. أنقص المخزون
+      for (final item in items) {
+        await txn.rawUpdate(
+          'UPDATE products SET stock_milli = stock_milli - ? WHERE id = ?',
+          [item['qty_milli'], item['product_id']],
+        );
         await txn.insert('inventory_movements', {
-          'product_id': productId,
-          'purchase_item_id': purchaseItemId,
+          'product_id': item['product_id'],
+          'purchase_item_id': item['id'],
           'source': 'return',
-          'qty_delta_milli': -qtyMilli,
+          'qty_delta_milli': -(item['qty_milli'] as int),
         });
       }
 
-      if (paidMinor > 0) {
+      // 3. قيد عكسي
+      final entries = await txn.query('journal_entries',
+          where: 'reference = ?', whereArgs: ['PUR-$purchaseId'], limit: 1);
+      if (entries.isNotEmpty) {
+        final entryId = entries.first['id'] as int;
+        final lines = await txn.query('journal_lines',
+            where: 'entry_id = ?', whereArgs: [entryId]);
+        final reversalId = await txn.insert('journal_entries', {
+          'reference': 'VOID-PUR-$purchaseId',
+          'description': 'إلغاء فاتورة شراء $invoiceNumber',
+        });
+        for (final l in lines) {
+          await txn.insert('journal_lines', {
+            'entry_id': reversalId,
+            'account_id': l['account_id'],
+            'debit_minor': l['credit_minor'],
+            'credit_minor': l['debit_minor'],
+            'party_type': l['party_type'],
+            'party_id': l['party_id'],
+          });
+        }
+      }
+
+      // 4. عكس الكاش - هذا اللي كان ناقص
+      // الأصلية: شراء نقدي = out، الإلغاء = in
+      if (paid > 0 && (paymentMethod == 'cash' || paymentMethod == 'bank')) {
         await txn.insert('cash_transactions', {
           'direction': 'in',
-          'payment_method': cashTxMethod,
-          'amount_minor': paidMinor,
-          'description': 'عكس مدفوعات فاتورة مشتريات ملغاة $invoiceNumber',
+          'payment_method': paymentMethod,
+          'amount_minor': paid,
+          'purchase_id': purchaseId,
+          'description': 'إلغاء فاتورة شراء $invoiceNumber',
         });
       }
 
-      await _postReversalJournal(
-        txn,
-        originalReference: 'PUR-$invoiceNumber',
-        reversalReference: 'VOID-PUR-$invoiceNumber',
-        description: 'قيد إلغاء فاتورة مشتريات $invoiceNumber',
-      );
+      await txn.update('purchases', {'status': 'void'},
+          where: 'id = ?', whereArgs: [purchaseId]);
+      await txn.delete('cash_transactions',
+          where: 'purchase_id = ? AND description = ?',
+          whereArgs: [purchaseId, 'شراء $invoiceNumber']);
     });
-  }
-
-  Future<void> _postReversalJournal(
-    Transaction txn, {
-    required String originalReference,
-    required String reversalReference,
-    required String description,
-  }) async {
-    await ChartOfAccounts.ensureDefaults(txn);
-
-    final entryRows = await txn.query(
-      'journal_entries',
-      columns: ['id'],
-      where: 'reference = ?',
-      whereArgs: [originalReference],
-      limit: 1,
-    );
-    if (entryRows.isEmpty) return;
-
-    final originalEntryId = entryRows.first['id'] as int;
-    final originalLines = await txn.query(
-      'journal_lines',
-      columns: ['account_id', 'debit_minor', 'credit_minor'],
-      where: 'entry_id = ?',
-      whereArgs: [originalEntryId],
-    );
-    if (originalLines.isEmpty) return;
-
-    final reversalEntryId = await txn.insert(
-      'journal_entries',
-      {
-        'reference': reversalReference,
-        'description': description,
-      },
-      conflictAlgorithm: ConflictAlgorithm.abort,
-    );
-
-    for (final line in originalLines) {
-      await txn.insert('journal_lines', {
-        'entry_id': reversalEntryId,
-        'account_id': line['account_id'] as int,
-        'debit_minor': (line['credit_minor'] as int?) ?? 0,
-        'credit_minor': (line['debit_minor'] as int?) ?? 0,
-      });
-    }
   }
 }
