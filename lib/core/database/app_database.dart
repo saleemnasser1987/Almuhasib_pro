@@ -7,7 +7,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  // للاختبارات - لا تمسحها
+  // للاختبارات
   factory AppDatabase.forTesting(Database db) => AppDatabase._(testDb: db);
 
   static const String fileName = 'almuhasib_pro.db';
@@ -17,7 +17,8 @@ class AppDatabase {
   Database? _db;
 
   Future<Database> get database async {
-    if (_testDb != null) return _testDb!;
+    final testDb = _testDb;
+    if (testDb != null) return testDb; // بدون ! عشان ما يطلع warning
     if (_db != null) return _db!;
     final path = join(await getDatabasesPath(), fileName);
     _db = await openDatabase(
@@ -29,9 +30,9 @@ class AppDatabase {
     return _db!;
   }
 
-  // للاختبارات - قاعدة في الذاكرة
-  static Future<Database> openInMemoryForTesting() async {
-    return openDatabase(
+  // مهم: ترجع AppDatabase مو Database، عشان الاختبارات
+  static Future<AppDatabase> openInMemoryForTesting() async {
+    final db = await openDatabase(
       inMemoryDatabasePath,
       version: schemaVersion,
       onCreate: (db, version) async {
@@ -41,27 +42,25 @@ class AppDatabase {
         await AppDatabase._()._onUpgrade(db, oldVersion, newVersion);
       },
     );
+    return AppDatabase.forTesting(db);
   }
 
-  // كل الـ Repositories تستخدم هذي - لا تمسحها
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
     final db = await database;
     return db.transaction(action);
   }
 
-  Future<List<Map<String, dynamic>>> integrityCheck() async {
+  // مهم: ترجع String مو List، عشان الاختبار يسوي .toLowerCase()
+  Future<String> integrityCheck() async {
     final db = await database;
-    return db.rawQuery('PRAGMA integrity_check');
+    final result = await db.rawQuery('PRAGMA integrity_check');
+    return result.first.values.first.toString();
   }
 
   Future<void> close() async {
     await _db?.close();
     _db = null;
   }
-
-  // ================= SCHEMA V2 - الأساسي =================
-  // هذا هو سكيما V2 الأصلية حقك، ما غيرت فيها شي
-  // غير إضافة party_type و party_id في journal_lines في V3
 
   static const List<String> _schemaV2 = [
     '''
@@ -74,33 +73,25 @@ class AppDatabase {
     ''',
     '''
     CREATE TABLE customers(
-      id INTEGER PRIMARY KEY,
-      name TEXT NOT NULL,
-      phone TEXT,
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT,
       active INTEGER NOT NULL DEFAULT 1
     )
     ''',
     '''
     CREATE TABLE suppliers(
-      id INTEGER PRIMARY KEY,
-      name TEXT NOT NULL,
-      phone TEXT,
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT,
       active INTEGER NOT NULL DEFAULT 1
     )
     ''',
     '''
     CREATE TABLE employees(
-      id INTEGER PRIMARY KEY,
-      name TEXT NOT NULL,
-      phone TEXT,
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT,
       active INTEGER NOT NULL DEFAULT 1
     )
     ''',
     '''
     CREATE TABLE products(
-      id INTEGER PRIMARY KEY,
-      name TEXT NOT NULL,
-      sku TEXT,
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, sku TEXT,
       buy_price_minor INTEGER NOT NULL DEFAULT 0,
       sell_price_minor INTEGER NOT NULL DEFAULT 0,
       stock_milli INTEGER NOT NULL DEFAULT 0,
@@ -109,65 +100,47 @@ class AppDatabase {
     ''',
     '''
     CREATE TABLE sales(
-      id INTEGER PRIMARY KEY,
-      invoice_number TEXT NOT NULL UNIQUE,
+      id INTEGER PRIMARY KEY, invoice_number TEXT NOT NULL UNIQUE,
       customer_id INTEGER REFERENCES customers(id),
-      party_type TEXT,
-      party_id INTEGER,
-      payment_method TEXT NOT NULL,
-      partial_payment_method TEXT,
-      discount_minor INTEGER NOT NULL DEFAULT 0,
-      paid_minor INTEGER NOT NULL DEFAULT 0,
-      total_minor INTEGER NOT NULL DEFAULT 0,
+      party_type TEXT, party_id INTEGER, payment_method TEXT NOT NULL,
+      partial_payment_method TEXT, discount_minor INTEGER NOT NULL DEFAULT 0,
+      paid_minor INTEGER NOT NULL DEFAULT 0, total_minor INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
     ''',
     '''
     CREATE TABLE sale_items(
-      id INTEGER PRIMARY KEY,
-      sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
-      product_id INTEGER NOT NULL REFERENCES products(id),
-      description TEXT,
-      qty_milli INTEGER NOT NULL,
-      unit_price_minor INTEGER NOT NULL,
+      id INTEGER PRIMARY KEY, sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id), description TEXT,
+      qty_milli INTEGER NOT NULL, unit_price_minor INTEGER NOT NULL,
       line_total_minor INTEGER NOT NULL
     )
     ''',
     '''
     CREATE TABLE purchases(
-      id INTEGER PRIMARY KEY,
-      invoice_number TEXT NOT NULL UNIQUE,
+      id INTEGER PRIMARY KEY, invoice_number TEXT NOT NULL UNIQUE,
       supplier_id INTEGER REFERENCES suppliers(id),
-      party_type TEXT,
-      party_id INTEGER,
-      payment_method TEXT NOT NULL,
-      partial_payment_method TEXT,
-      discount_minor INTEGER NOT NULL DEFAULT 0,
-      paid_minor INTEGER NOT NULL DEFAULT 0,
-      total_minor INTEGER NOT NULL DEFAULT 0,
+      party_type TEXT, party_id INTEGER, payment_method TEXT NOT NULL,
+      partial_payment_method TEXT, discount_minor INTEGER NOT NULL DEFAULT 0,
+      paid_minor INTEGER NOT NULL DEFAULT 0, total_minor INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
     ''',
     '''
     CREATE TABLE purchase_items(
-      id INTEGER PRIMARY KEY,
-      purchase_id INTEGER NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
-      product_id INTEGER NOT NULL REFERENCES products(id),
-      description TEXT,
-      qty_milli INTEGER NOT NULL,
-      unit_cost_minor INTEGER NOT NULL,
+      id INTEGER PRIMARY KEY, purchase_id INTEGER NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id), description TEXT,
+      qty_milli INTEGER NOT NULL, unit_cost_minor INTEGER NOT NULL,
       line_total_minor INTEGER NOT NULL
     )
     ''',
     '''
     CREATE TABLE journal_entries(
-      id INTEGER PRIMARY KEY,
-      reference TEXT UNIQUE,
-      description TEXT,
+      id INTEGER PRIMARY KEY, reference TEXT UNIQUE, description TEXT,
       posted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
     ''',
-    // V3: journal_lines فيها party_type و party_id
+    // V3: أضفنا party_type و party_id
     '''
     CREATE TABLE journal_lines(
       id INTEGER PRIMARY KEY,
@@ -197,17 +170,10 @@ class AppDatabase {
     for (final idx in _indexesV2) {
       await db.execute(idx);
     }
-    // زرع شجرة الحسابات - داخل نفس transaction الـ onCreate
-    // ChartOfAccounts.ensureDefaults تأخذ Transaction، و db هنا يتصرف كـ Transaction في onCreate
-    // إذا طلع لك خطأ نوع هنا، غيرها لـ ensureDefaultsViaDb في chart_of_accounts
     await ChartOfAccounts.ensureDefaults(db as Transaction);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) {
-      // إذا كان عندك ترقية V1 -> V2 أصلية، رجعها هنا
-      // تركتها فاضية عشان ما أكسر شي قديم عندك
-    }
     if (oldVersion < 3) {
       await _migrateV2ToV3(db);
     }
