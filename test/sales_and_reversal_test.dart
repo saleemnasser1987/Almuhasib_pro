@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:almuhasib_pro/core/database/app_database.dart';
-import 'package:almuhasib_pro/models/sale_invoice.dart';
 import 'package:almuhasib_pro/repositories/sales_repository.dart';
 import 'package:almuhasib_pro/services/invoice_reversal_service.dart';
 
@@ -24,13 +23,13 @@ void main() {
       appDb = await AppDatabase.openInMemoryForTesting();
       db = await appDb.database;
       salesRepo = SalesRepository(database: appDb);
-      reversalService = InvoiceReversalService(database: appDb);
+      reversalService = InvoiceReversalService(appDatabase: appDb);
 
       productId = await db.insert('products', {
         'name': 'صنف اختبار',
         'buy_price_minor': 2000,
         'sell_price_minor': 3500,
-        'stock_milli': 10000, // 10 وحدات
+        'stock_milli': 10000,
         'active': 1,
       });
 
@@ -75,14 +74,6 @@ void main() {
       final debit = (rows.first['total_debit'] as int?) ?? 0;
       final credit = (rows.first['total_credit'] as int?) ?? 0;
 
-      if (debit <= 0 || debit != credit) {
-        // يظهر في سجل CI لتشخيص غياب القيد أو غياب الأسطر المرتبطة به
-        // ignore: avoid_print
-        print(
-          'JOURNAL_DEBUG ref=$reference entries=$entryCount lines=$linesCount debit=$debit credit=$credit',
-        );
-      }
-
       expect(
         debit,
         greaterThan(0),
@@ -113,9 +104,15 @@ void main() {
         ],
       );
 
-      final result = await salesRepo.postSale(draft);
-      expect(result.totalMinor, equals(7000));
-      expect(result.paidMinor, equals(7000));
+      final saleId = await salesRepo.postSale(draft);
+      final inv = (await db.query(
+        'sales',
+        columns: ['total_minor', 'paid_minor'],
+        where: 'id = ?',
+        whereArgs: [saleId],
+      )).first;
+      expect(inv['total_minor'], equals(7000));
+      expect(inv['paid_minor'], equals(7000));
 
       final prod = (await db.query(
         'products',
@@ -130,7 +127,7 @@ void main() {
       expect(cashRows.first['direction'], equals('in'));
       expect(cashRows.first['amount_minor'], equals(7000));
 
-      await expectJournalBalanced('SALE-S-1001');
+      await expectJournalBalanced('SALE-$saleId');
     });
 
     test('posts credit sale with discount and balances journal', () async {
@@ -149,11 +146,17 @@ void main() {
         ],
       );
 
-      final result = await salesRepo.postSale(draft);
-      expect(result.subtotalMinor, equals(3500));
-      expect(result.totalMinor, equals(3000));
+      final saleId = await salesRepo.postSale(draft);
+      final inv = (await db.query(
+        'sales',
+        columns: ['subtotal_minor', 'total_minor'],
+        where: 'id = ?',
+        whereArgs: [saleId],
+      )).first;
+      expect(inv['subtotal_minor'], equals(3500));
+      expect(inv['total_minor'], equals(3000));
 
-      await expectJournalBalanced('SALE-S-1002');
+      await expectJournalBalanced('SALE-$saleId');
     });
 
     test('rejects sale when stock is insufficient without side effects', () async {
@@ -184,7 +187,7 @@ void main() {
     });
 
     test('voidSale reverses stock, cash, and posts balanced reversal entry', () async {
-      final result = await salesRepo.postSale(
+      final saleId = await salesRepo.postSale(
         SaleInvoiceInput(
           invoiceNumber: 'S-1004',
           customerId: customerId,
@@ -201,13 +204,13 @@ void main() {
         ),
       );
 
-      await reversalService.voidSale(result.saleId);
+      await reversalService.voidSale(saleId);
 
       final sale = (await db.query(
         'sales',
         columns: ['status'],
         where: 'id = ?',
-        whereArgs: [result.saleId],
+        whereArgs: [saleId],
       )).first;
       expect(sale['status'], equals('void'));
 
@@ -228,7 +231,7 @@ void main() {
       '''));
       expect(bal, equals(0));
 
-      await expectJournalBalanced('VOID-SALE-S-1004');
+      await expectJournalBalanced('VOID-SALE-$saleId');
     });
   });
 }

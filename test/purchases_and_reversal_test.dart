@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:almuhasib_pro/core/database/app_database.dart';
-import 'package:almuhasib_pro/models/purchase_invoice.dart';
 import 'package:almuhasib_pro/repositories/purchases_repository.dart';
 import 'package:almuhasib_pro/services/invoice_reversal_service.dart';
 
@@ -24,7 +23,7 @@ void main() {
       appDb = await AppDatabase.openInMemoryForTesting();
       db = await appDb.database;
       purchasesRepo = PurchasesRepository(database: appDb);
-      reversalService = InvoiceReversalService(database: appDb);
+      reversalService = InvoiceReversalService(appDatabase: appDb);
 
       productId = await db.insert('products', {
         'name': 'صنف مشتريات',
@@ -75,14 +74,6 @@ void main() {
       final debit = (rows.first['total_debit'] as int?) ?? 0;
       final credit = (rows.first['total_credit'] as int?) ?? 0;
 
-      if (debit <= 0 || debit != credit) {
-        // يظهر في سجل CI لتشخيص غياب القيد أو غياب الأسطر المرتبطة به
-        // ignore: avoid_print
-        print(
-          'JOURNAL_DEBUG ref=$reference entries=$entryCount lines=$linesCount debit=$debit credit=$credit',
-        );
-      }
-
       expect(
         debit,
         greaterThan(0),
@@ -113,9 +104,17 @@ void main() {
         ],
       );
 
-      final result = await purchasesRepo.postPurchase(draft);
-      expect(result.totalMinor, equals(6000));
-      expect(result.paidMinor, equals(6000));
+      final purchaseId = await purchasesRepo.postPurchase(draft);
+      expect(purchaseId, greaterThan(0));
+
+      final inv = (await db.query(
+        'purchases',
+        columns: ['total_minor', 'paid_minor'],
+        where: 'id = ?',
+        whereArgs: [purchaseId],
+      )).first;
+      expect(inv['total_minor'], equals(6000));
+      expect(inv['paid_minor'], equals(6000));
 
       final prod = (await db.query(
         'products',
@@ -131,7 +130,7 @@ void main() {
       expect(cashRows.first['direction'], equals('out'));
       expect(cashRows.first['amount_minor'], equals(6000));
 
-      await expectJournalBalanced('PUR-P-1001');
+      await expectJournalBalanced('PUR-$purchaseId');
     });
 
     test('posts credit purchase with discount and balances journal', () async {
@@ -150,15 +149,21 @@ void main() {
         ],
       );
 
-      final result = await purchasesRepo.postPurchase(draft);
-      expect(result.subtotalMinor, equals(4000));
-      expect(result.totalMinor, equals(3500));
+      final purchaseId = await purchasesRepo.postPurchase(draft);
+      final inv = (await db.query(
+        'purchases',
+        columns: ['subtotal_minor', 'total_minor'],
+        where: 'id = ?',
+        whereArgs: [purchaseId],
+      )).first;
+      expect(inv['subtotal_minor'], equals(4000));
+      expect(inv['total_minor'], equals(3500));
 
-      await expectJournalBalanced('PUR-P-1002');
+      await expectJournalBalanced('PUR-$purchaseId');
     });
 
     test('voidPurchase reverses stock, cash, and posts balanced reversal entry', () async {
-      final result = await purchasesRepo.postPurchase(
+      final purchaseId = await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'P-1003',
           supplierId: supplierId,
@@ -175,13 +180,13 @@ void main() {
         ),
       );
 
-      await reversalService.voidPurchase(result.purchaseId);
+      await reversalService.voidPurchase(purchaseId);
 
       final purchase = (await db.query(
         'purchases',
         columns: ['status'],
         where: 'id = ?',
-        whereArgs: [result.purchaseId],
+        whereArgs: [purchaseId],
       )).first;
       expect(purchase['status'], equals('void'));
 
@@ -202,11 +207,11 @@ void main() {
       '''));
       expect(bal, equals(0));
 
-      await expectJournalBalanced('VOID-PUR-P-1003');
+      await expectJournalBalanced('VOID-PUR-$purchaseId');
     });
 
     test('rejects voidPurchase when stock is insufficient to reverse', () async {
-      final result = await purchasesRepo.postPurchase(
+      final purchaseId = await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'P-1004',
           supplierId: supplierId,
@@ -223,7 +228,6 @@ void main() {
         ),
       );
 
-      // محاكاة بيع جزء من الكمية المشتراة
       await db.update(
         'products',
         {'stock_milli': 1000},
@@ -232,7 +236,7 @@ void main() {
       );
 
       await expectLater(
-        () => reversalService.voidPurchase(result.purchaseId),
+        () => reversalService.voidPurchase(purchaseId),
         throwsA(isA<StateError>()),
       );
 
@@ -240,7 +244,7 @@ void main() {
         'purchases',
         columns: ['status'],
         where: 'id = ?',
-        whereArgs: [result.purchaseId],
+        whereArgs: [purchaseId],
       )).first;
       expect(purchase['status'], equals('posted'));
     });
