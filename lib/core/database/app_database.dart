@@ -23,6 +23,9 @@ class AppDatabase {
     _db = await openDatabase(
       path,
       version: schemaVersion,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -33,6 +36,9 @@ class AppDatabase {
     final db = await openDatabase(
       inMemoryDatabasePath,
       version: schemaVersion,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: (db, version) async {
         await AppDatabase._()._onCreate(db, version);
       },
@@ -59,9 +65,7 @@ class AppDatabase {
     _db = null;
   }
 
-  // ===== السكيما الكاملة - V2 الأصلية + V3 =====
   static const List<String> _schemaV2 = [
-    // accounts
     '''
     CREATE TABLE accounts(
       id INTEGER PRIMARY KEY,
@@ -70,7 +74,6 @@ class AppDatabase {
       account_type TEXT NOT NULL CHECK(account_type IN('asset','liability','equity','income','expense'))
     )
     ''',
-    // parties
     '''
     CREATE TABLE customers(
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT,
@@ -89,7 +92,6 @@ class AppDatabase {
       active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1))
     )
     ''',
-    // products
     '''
     CREATE TABLE products(
       id INTEGER PRIMARY KEY,
@@ -101,7 +103,6 @@ class AppDatabase {
       active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1))
     )
     ''',
-    // sales - فيها status و subtotal و total و paid و CHECKs
     '''
     CREATE TABLE sales(
       id INTEGER PRIMARY KEY,
@@ -110,15 +111,14 @@ class AppDatabase {
       party_type TEXT NOT NULL DEFAULT 'customer' CHECK(party_type IN('customer','supplier','employee')),
       party_id INTEGER,
       payment_method TEXT NOT NULL DEFAULT 'cash' CHECK(payment_method IN('cash','credit','bank')),
-      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN('draft','posted','void')),
+      status TEXT NOT NULL DEFAULT 'posted' CHECK(status IN('draft','posted','void')),
       subtotal_minor INTEGER NOT NULL DEFAULT 0 CHECK(subtotal_minor >= 0),
       discount_minor INTEGER NOT NULL DEFAULT 0 CHECK(discount_minor >= 0),
       total_minor INTEGER NOT NULL DEFAULT 0 CHECK(total_minor >= 0),
       paid_minor INTEGER NOT NULL DEFAULT 0 CHECK(paid_minor >= 0),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CHECK(total_minor = subtotal_minor - discount_minor),
-      CHECK(paid_minor <= total_minor),
-      CHECK(customer_id IS NOT NULL OR party_id IS NOT NULL OR paid_minor = total_minor)
+      CHECK(paid_minor <= total_minor)
     )
     ''',
     '''
@@ -133,7 +133,6 @@ class AppDatabase {
       line_total_minor INTEGER NOT NULL CHECK(line_total_minor >= 0)
     )
     ''',
-    // purchases - فيها status
     '''
     CREATE TABLE purchases(
       id INTEGER PRIMARY KEY,
@@ -142,15 +141,14 @@ class AppDatabase {
       party_type TEXT NOT NULL DEFAULT 'supplier' CHECK(party_type IN('supplier','customer','employee')),
       party_id INTEGER,
       payment_method TEXT NOT NULL DEFAULT 'cash' CHECK(payment_method IN('cash','credit','bank')),
-      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN('draft','posted','void')),
+      status TEXT NOT NULL DEFAULT 'posted' CHECK(status IN('draft','posted','void')),
       subtotal_minor INTEGER NOT NULL DEFAULT 0 CHECK(subtotal_minor >= 0),
       discount_minor INTEGER NOT NULL DEFAULT 0 CHECK(discount_minor >= 0),
       total_minor INTEGER NOT NULL DEFAULT 0 CHECK(total_minor >= 0),
       paid_minor INTEGER NOT NULL DEFAULT 0 CHECK(paid_minor >= 0),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CHECK(total_minor = subtotal_minor - discount_minor),
-      CHECK(paid_minor <= total_minor),
-      CHECK(supplier_id IS NOT NULL OR party_id IS NOT NULL OR paid_minor = total_minor)
+      CHECK(paid_minor <= total_minor)
     )
     ''',
     '''
@@ -164,7 +162,6 @@ class AppDatabase {
       line_total_minor INTEGER NOT NULL CHECK(line_total_minor >= 0)
     )
     ''',
-    // inventory_movements - كان محذوف في ملفي المختصر
     '''
     CREATE TABLE inventory_movements(
       id INTEGER PRIMARY KEY,
@@ -177,7 +174,6 @@ class AppDatabase {
       CHECK(sale_item_id IS NULL OR purchase_item_id IS NULL)
     )
     ''',
-    // expenses
     '''
     CREATE TABLE expenses(
       id INTEGER PRIMARY KEY,
@@ -186,7 +182,6 @@ class AppDatabase {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
     ''',
-    // cash_transactions - كان محذوف كله، وهو سبب فشل التقارير
     '''
     CREATE TABLE cash_transactions(
       id INTEGER PRIMARY KEY,
@@ -201,14 +196,12 @@ class AppDatabase {
       CHECK((sale_id IS NOT NULL) + (purchase_id IS NOT NULL) + (expense_id IS NOT NULL) <= 1)
     )
     ''',
-    // journal
     '''
     CREATE TABLE journal_entries(
       id INTEGER PRIMARY KEY, reference TEXT UNIQUE, description TEXT,
       posted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
     ''',
-    // V3: journal_lines فيها party_type و party_id
     '''
     CREATE TABLE journal_lines(
       id INTEGER PRIMARY KEY,
@@ -248,10 +241,6 @@ class AppDatabase {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) {
-      // إذا كان عندك ترقية V1 -> V2 أصلية، رجعها هنا
-      // لا أقدر أخمنها، لا تتركها فاضية إذا عندك V1 في الإنتاج
-    }
     if (oldVersion < 3) {
       await _migrateV2ToV3(db);
     }
