@@ -9,8 +9,10 @@ class InvoiceReversalService {
         _appDb = appDatabase;
 
   Future<Database> get _db async {
-    if (_database != null) return _database!;
-    if (_appDb != null) return _appDb!.database;
+    final db = _database;
+    if (db != null) return db;
+    final appDb = _appDb;
+    if (appDb != null) return appDb.database;
     return AppDatabase.instance.database;
   }
 
