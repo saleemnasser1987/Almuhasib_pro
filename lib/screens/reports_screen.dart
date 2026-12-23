@@ -38,9 +38,9 @@ int _asInt(dynamic v, [int fallback = 0]) {
   return int.tryParse(v?.toString() ?? '') ?? fallback;
 }
 
-List> _asMapList(dynamic rows) {
+List<Map<String, dynamic>> _asMapList(dynamic rows) {
   if (rows is! List) return const [];
-  return rows.map>((e) {
+  return rows.map((e) {
     if (e is Map<String, dynamic>) return e;
     if (e is Map) return Map<String, dynamic>.from(e);
     return <String, dynamic>{};
@@ -415,8 +415,8 @@ class _InvoicesSummaryReportPageState extends State<_InvoicesSummaryReportPage> 
   String _topTab = 'stats';
   String _period = 'all';
   DateTimeRange? _customRange;
-  List> _sales = [];
-  List> _purchases = [];
+  List<Map<String, dynamic>> _sales = [];
+  List<Map<String, dynamic>> _purchases = [];
   bool _loading = true;
 
   @override
@@ -505,4 +505,333 @@ class _InvoicesSummaryReportPageState extends State<_InvoicesSummaryReportPage> 
               children: [
                 for (final t in [('stats', 'الإحصائيات'), ('sales', 'فواتير المبيعات'), ('purchases', 'فواتير المشتريات')])
                   Expanded(
-                
+                    child: InkWell(
+                      onTap: () => setState(() => _topTab = t.$1),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: _topTab == t.$1 ? AppTheme.accentBlue : Colors.transparent,
+                              width: 3,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          t.$2,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _topTab == t.$1 ? Colors.white : Colors.white70,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          _PeriodFilterBar(
+            selected: _period,
+            onSelect: (p) => setState(() => _period = p),
+            onPickCustom: _pickCustom,
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _topTab == 'stats'
+                    ? ListView(
+                        padding: const EdgeInsets.all(14),
+                        children: [
+                          _StatTile(title: 'المبيعات نقداً ($cashSalesCount)', value: _fmtMinor(cashSalesMinor), icon: Icons.payments),
+                          _StatTile(title: 'المبيعات بالآجل ($creditSalesCount)', value: _fmtMinor(creditSalesMinor), icon: Icons.schedule),
+                          _StatTile(title: 'الخصومات الممنوحة', value: _fmtMinor(discountsMinor), icon: Icons.discount),
+                          _StatTile(title: 'إجمالي المشتريات ($cashPurchCount نقد / $creditPurchCount آجل)', value: _fmtMinor(totalPurchasesMinor), icon: Icons.shopping_cart),
+                        ],
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: _topTab == 'sales' ? filteredSales.length : filteredPurchases.length,
+                        itemBuilder: (_, i) {
+                          final inv = _topTab == 'sales' ? filteredSales[i] : filteredPurchases[i];
+                          return Card(
+                            color: AppTheme.cardDark,
+                            child: ListTile(
+                              title: Text('فاتورة #${inv['invoice_number'] ?? inv['id'] ?? ''}'),
+                              subtitle: Text('التاريخ: ${ReportsScreen._fmtDate(inv['created_at'])}'),
+                              trailing: Text(_fmtMinor(_asInt(inv['total_minor']))),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductSalesReportPage extends StatelessWidget {
+  const _ProductSalesReportPage();
+  @override
+  Widget build(BuildContext context) => const _GenericReportPage(title: 'تقرير بمبيعات الأصناف', kind: 'product_sales');
+}
+
+class _PartyMovementReportPage extends StatelessWidget {
+  final bool isCustomer;
+  const _PartyMovementReportPage({required this.isCustomer});
+  @override
+  Widget build(BuildContext context) => _GenericReportPage(title: isCustomer ? 'تقرير بحركة العملاء' : 'تقرير بحركة الموردين', kind: 'party_movement');
+}
+
+class _SingleItemMovementPage extends StatelessWidget {
+  const _SingleItemMovementPage();
+  @override
+  Widget build(BuildContext context) => const _GenericReportPage(title: 'تقرير بحركة الصنف', kind: 'item_movement');
+}
+
+class _PartyProfitPurchasePage extends StatelessWidget {
+  final bool isCustomer;
+  const _PartyProfitPurchasePage({required this.isCustomer});
+  @override
+  Widget build(BuildContext context) => _GenericReportPage(title: isCustomer ? 'تقرير بأرباح العميل' : 'تقرير بمشتريات المورد', kind: 'party_profit');
+}
+
+class _EmployeesMovementPage extends StatelessWidget {
+  const _EmployeesMovementPage();
+  @override
+  Widget build(BuildContext context) => const _GenericReportPage(title: 'تقرير بحركة الموظفين', kind: 'employees');
+}
+
+class _VouchersReportPage extends StatelessWidget {
+  const _VouchersReportPage();
+  @override
+  Widget build(BuildContext context) => const _GenericReportPage(title: 'تقرير بكافة السندات', kind: 'vouchers');
+}
+
+class _InstallmentsReportPage extends StatelessWidget {
+  const _InstallmentsReportPage();
+  @override
+  Widget build(BuildContext context) => const _GenericReportPage(title: 'تقرير بالأقساط المتبقية', kind: 'installments');
+}
+
+class _ProfitLossReportPage extends StatelessWidget {
+  const _ProfitLossReportPage();
+  @override
+  Widget build(BuildContext context) => const _GenericReportPage(title: 'تقرير بالأرباح والخسائر', kind: 'pnl');
+}
+
+class _ExpensesReportPage extends StatelessWidget {
+  const _ExpensesReportPage();
+  @override
+  Widget build(BuildContext context) => const _GenericReportPage(title: 'تقرير بكافة المصروفات', kind: 'expenses');
+}
+
+class _InvoicesListReportPage extends StatelessWidget {
+  final bool isSales;
+  const _InvoicesListReportPage({required this.isSales});
+  @override
+  Widget build(BuildContext context) => _InvoicesSummaryReportPage(mode: isSales ? 'sales' : 'purchases');
+}
+
+class _CashboxReportPage extends StatelessWidget {
+  const _CashboxReportPage();
+  @override
+  Widget build(BuildContext context) => const _GenericReportPage(title: 'تقرير بتعاملات الصندوق', kind: 'cashbox');
+}
+
+class _RemainingBalancesPage extends StatelessWidget {
+  final bool isCustomer;
+  const _RemainingBalancesPage({required this.isCustomer});
+  @override
+  Widget build(BuildContext context) => _GenericReportPage(title: isCustomer ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين', kind: 'balances');
+}
+
+class _InventoryStockReportPage extends StatefulWidget {
+  const _InventoryStockReportPage();
+  @override
+  State<_InventoryStockReportPage> createState() => _InventoryStockReportPageState();
+}
+
+class _InventoryStockReportPageState extends State<_InventoryStockReportPage> {
+  final _repo = ReportsRepository();
+  final _searchCtrl = TextEditingController();
+  List<Map<String, dynamic>> _items = [];
+  bool _loading = true;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final rows = _asMapList(await _repo.getInventoryStock());
+    if (!mounted) return;
+    setState(() {
+      _items = rows;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _items.where((e) {
+      if (_query.isEmpty) return true;
+      return (e['name'] ?? '').toString().toLowerCase().contains(_query.toLowerCase());
+    }).toList();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('جرد البضاعة في المخزن')),
+      body: Column(
+        children: [
+          _SearchBox(controller: _searchCtrl, hint: 'بحث عن صنف...', onChanged: (v) => setState(() => _query = v)),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.builder(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: filtered.length,
+                    itemBuilder: (_, i) {
+                      final p = filtered[i];
+                      return Card(
+                        color: AppTheme.cardDark,
+                        child: ListTile(
+                          title: Text((p['name'] ?? '').toString()),
+                          subtitle: Text('سعر الشراء: ${_fmtMinor(_asInt(p['cost_minor']))} | سعر البيع: ${_fmtMinor(_asInt(p['price_minor']))}'),
+                          trailing: Text('الرصيد: ${_fmtQtyMilli(_asInt(p['stock_milli']))}'),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GenericReportPage extends StatefulWidget {
+  final String title;
+  final String kind;
+  const _GenericReportPage({required this.title, required this.kind});
+
+  @override
+  State<_GenericReportPage> createState() => _GenericReportPageState();
+}
+
+class _GenericReportPageState extends State<_GenericReportPage> {
+  final _repo = ReportsRepository();
+  final _searchCtrl = TextEditingController();
+  String _period = 'all';
+  DateTimeRange? _customRange;
+  String _query = '';
+  bool _loading = true;
+  List<Map<String, dynamic>> _rows = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    List<Map<String, dynamic>> data = const [];
+    try {
+      switch (widget.kind) {
+        case 'product_sales':
+          data = _asMapList(await _repo.getProductSalesReport());
+          break;
+        case 'cashbox':
+          data = _asMapList(await _repo.getCashboxTransactions());
+          break;
+        case 'pnl':
+          data = _asMapList(await _repo.getProfitLossSummary());
+          break;
+        case 'expenses':
+          data = _asMapList(await _repo.getExpensesReport());
+          break;
+        case 'balances':
+          data = _asMapList(await _repo.getPartyBalances('customer'));
+          break;
+        default:
+          data = _asMapList(await _repo.getPostedSales());
+      }
+    } catch (_) {
+      data = const [];
+    }
+    if (!mounted) return;
+    setState(() {
+      _rows = data;
+      _loading = false;
+    });
+  }
+
+  Future<void> _pickCustom() async {
+    final picked = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime(2100));
+    if (picked != null && mounted) {
+      setState(() {
+        _customRange = picked;
+        _period = 'custom';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _rows.where((e) {
+      if (!_inPeriodForReports(e['created_at'], _period, _customRange)) return false;
+      if (_query.isEmpty) return true;
+      return e.values.any((v) => (v ?? '').toString().toLowerCase().contains(_query.toLowerCase()));
+    }).toList();
+
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: Column(
+        children: [
+          _PeriodFilterBar(
+            selected: _period,
+            onSelect: (p) => setState(() => _period = p),
+            onPickCustom: _pickCustom,
+          ),
+          _SearchBox(controller: _searchCtrl, hint: 'بحث...', onChanged: (v) => setState(() => _query = v)),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : filtered.isEmpty
+                    ? const Center(child: Text('لا توجد بيانات متاحة'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final row = filtered[i];
+                          final title = (row['name'] ?? row['description'] ?? row['reference'] ?? row['invoice_number'] ?? 'سجل #${i + 1}').toString();
+                          final dateStr = ReportsScreen._fmtDate(row['created_at']);
+                          return Card(
+                            color: AppTheme.cardDark,
+                            child: ListTile(
+                              title: Text(title),
+                              subtitle: Text(dateStr == '-' ? row.toString() : 'التاريخ: $dateStr'),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
