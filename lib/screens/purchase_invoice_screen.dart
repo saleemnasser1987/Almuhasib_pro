@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
 import '../models/product.dart';
-import '../models/purchase_invoice.dart';
 import '../repositories/products_repository.dart';
 import '../repositories/purchases_repository.dart';
 import '../theme/app_theme.dart';
@@ -248,21 +247,20 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
 
     setState(() => _submitting = true);
     try {
-      final result = await _purchasesRepo.postPurchase(
+      final purchaseId = await _purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: _invoiceNumber,
           supplierId: _accountType == 'supplier' ? _selectedAccountId : null,
           partyType: _accountType,
           partyId: _selectedAccountId,
           paymentMethod: _paymentMethod,
-          partialPaymentMethod: _paymentMethod == 'credit' ? _partialPaymentMethod : null,
           discountMinor: _discountMinor,
           paidMinor: _paidMinor,
           items: List<PurchaseItemInput>.from(_items),
         ),
       );
       if (!mounted) return;
-      _showSnack('تم اعتماد المشتريات #${result.purchaseId} وترحيل القيد #${result.journalEntryId}.');
+      _showSnack('تم اعتماد المشتريات #$purchaseId وترحيل القيد بنجاح.');
       setState(() {
         _items.clear();
         _discountCtrl.text = '0';
@@ -309,7 +307,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _paymentMethod,
+                    initialValue: _paymentMethod,
                     dropdownColor: AppTheme.cardDark,
                     decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'نوع الدفع', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: const [
@@ -333,7 +331,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _accountType,
+                    initialValue: _accountType,
                     dropdownColor: AppTheme.cardDark,
                     decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'نوع الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: const [
@@ -356,7 +354,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: DropdownButtonFormField<String>(
-                value: _partialPaymentMethod,
+                initialValue: _partialPaymentMethod,
                 dropdownColor: AppTheme.cardDark,
                 decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'طريقة الدفعة الجزئية', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                 items: const [
@@ -372,7 +370,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int?>(
-                    value: _selectedAccountId,
+                    initialValue: _selectedAccountId,
                     dropdownColor: AppTheme.cardDark,
                     decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: [

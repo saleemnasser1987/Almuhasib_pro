@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
 import '../models/product.dart';
-import '../models/sale_invoice.dart';
 import '../repositories/products_repository.dart';
 import '../repositories/sales_repository.dart';
 import '../theme/app_theme.dart';
@@ -252,21 +251,20 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
 
     setState(() => _submitting = true);
     try {
-      final result = await _salesRepo.postSale(
+      final saleId = await _salesRepo.postSale(
         SaleInvoiceInput(
           invoiceNumber: _invoiceNumber,
           customerId: _accountType == 'customer' ? _selectedAccountId : null,
           partyType: _accountType,
           partyId: _selectedAccountId,
           paymentMethod: _paymentMethod,
-          partialPaymentMethod: _paymentMethod == 'credit' ? _partialPaymentMethod : null,
           discountMinor: _discountMinor,
           paidMinor: _paidMinor,
           items: List<SaleItemInput>.from(_invoiceItems),
         ),
       );
       if (!mounted) return;
-      _showSnack('تم اعتماد الفاتورة #${result.saleId} وترحيل القيد #${result.journalEntryId}.');
+      _showSnack('تم اعتماد الفاتورة #$saleId وترحيل القيد بنجاح.');
       setState(() {
         _invoiceItems.clear();
         _discountCtrl.text = '0';
@@ -276,7 +274,13 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       await _loadInitialData();
     } on InsufficientStockException catch (e) {
       if (!mounted) return;
-      _showSnack('الكمية غير متوفرة للصنف #${e.productId}: المطلوب ${_fmtMilli(e.requestedMilli)} والمتاح ${_fmtMilli(e.availableMilli)}.');
+      final req = e.requestedMilli;
+      final avail = e.availableMilli;
+      if (e.productId != null && req != null && avail != null) {
+        _showSnack('الكمية غير متوفرة للصنف #${e.productId}: المطلوب ${_fmtMilli(req)} والمتاح ${_fmtMilli(avail)}.');
+      } else {
+        _showSnack(e.message);
+      }
     } on DatabaseException catch (e) {
       if (!mounted) return;
       _showSnack(e.isUniqueConstraintError() ? 'رقم الفاتورة مستخدم مسبقاً.' : 'تعذر اعتماد الفاتورة في قاعدة البيانات.');
@@ -316,7 +320,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _paymentMethod,
+                    initialValue: _paymentMethod,
                     dropdownColor: AppTheme.cardDark,
                     decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'نوع الدفع', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: const [
@@ -340,7 +344,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _accountType,
+                    initialValue: _accountType,
                     dropdownColor: AppTheme.cardDark,
                     decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'نوع الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: const [
@@ -363,7 +367,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: DropdownButtonFormField<String>(
-                value: _partialPaymentMethod,
+                initialValue: _partialPaymentMethod,
                 dropdownColor: AppTheme.cardDark,
                 decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'طريقة الدفعة الجزئية', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                 items: const [
@@ -379,7 +383,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int?>(
-                    value: _selectedAccountId,
+                    initialValue: _selectedAccountId,
                     dropdownColor: AppTheme.cardDark,
                     decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: [
