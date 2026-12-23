@@ -47,7 +47,7 @@ class PartyBalance {
   final String partyType;
   final int partyId;
   final String partyName;
-  final int balanceMinor; // + يعني له علينا / علينا له حسب النوع
+  final int balanceMinor;
   const PartyBalance({
     required this.partyType,
     required this.partyId,
@@ -64,8 +64,10 @@ class ReportsRepository {
         _appDb = appDatabase;
 
   Future<Database> get _db async {
-    if (_database != null) return _database!;
-    if (_appDb != null) return _appDb!.database;
+    final db = _database;
+    if (db != null) return db;
+    final appDb = _appDb;
+    if (appDb != null) return appDb.database;
     return AppDatabase.instance.database;
   }
 
@@ -75,19 +77,13 @@ class ReportsRepository {
     return (r.first.values.first as int?) ?? 0;
   }
 
-  // اللي تناديه الاختبارات
   Future<CompanySummaryReport> getCompanySummary() async {
-    final sales = await _sum(
-        "SELECT COALESCE(SUM(total_minor),0) FROM sales WHERE status='posted'");
-    final purchases = await _sum(
-        "SELECT COALESCE(SUM(total_minor),0) FROM purchases WHERE status='posted'");
-    final expenses = await _sum(
-        "SELECT COALESCE(SUM(amount_minor),0) FROM expenses");
+    final sales = await _sum("SELECT COALESCE(SUM(total_minor),0) FROM sales WHERE status='posted'");
+    final purchases = await _sum("SELECT COALESCE(SUM(total_minor),0) FROM purchases WHERE status='posted'");
+    final expenses = await _sum("SELECT COALESCE(SUM(amount_minor),0) FROM expenses");
     final cash = await getCashBalance();
-    final receivable = await _sum(
-        "SELECT COALESCE(SUM(total_minor - paid_minor),0) FROM sales WHERE status='posted'");
-    final payable = await _sum(
-        "SELECT COALESCE(SUM(total_minor - paid_minor),0) FROM purchases WHERE status='posted'");
+    final receivable = await _sum("SELECT COALESCE(SUM(total_minor - paid_minor),0) FROM sales WHERE status='posted'");
+    final payable = await _sum("SELECT COALESCE(SUM(total_minor - paid_minor),0) FROM purchases WHERE status='posted'");
     return CompanySummaryReport(
       totalSales: sales,
       totalPurchases: purchases,
@@ -98,7 +94,6 @@ class ReportsRepository {
     );
   }
 
-  // الاسم القديم - خليه alias عشان ما يكسر شي
   Future<CompanySummaryReport> getSummary() => getCompanySummary();
 
   Future<List<CashLedgerRow>> getCashLedger() async {
@@ -140,8 +135,7 @@ class ReportsRepository {
 
   Future<List<Map<String, dynamic>>> getPostedPurchases() async {
     final db = await _db;
-    return db.query('purchases',
-        where: "status='posted'", orderBy: 'id DESC');
+    return db.query('purchases', where: "status='posted'", orderBy: 'id DESC');
   }
 
   Future<List<Map<String, dynamic>>> getPostedSaleItems() async {
@@ -174,8 +168,6 @@ class ReportsRepository {
 
   Future<List<PartyBalance>> getPartyBalances(String partyType) async {
     final db = await _db;
-    // partyType: customer | supplier | employee
-    // الرصيد = مجموع الفواتير - المدفوع، من القيود
     final table = partyType == 'supplier' ? 'purchases' : 'sales';
     final rows = await db.rawQuery('''
       SELECT party_id, COALESCE(SUM(total_minor - paid_minor),0) AS balance
@@ -190,25 +182,24 @@ class ReportsRepository {
           : partyType == 'employee'
               ? 'employees'
               : 'customers';
-      final nameRows = await db.query(nameTable,
-          columns: ['name'], where: 'id = ?', whereArgs: [id], limit: 1);
+      final nameRows = await db.query(nameTable, columns: ['name'], where: 'id = ?', whereArgs: [id], limit: 1);
       out.add(PartyBalance(
         partyType: partyType,
         partyId: id,
-        partyName:
-            nameRows.isEmpty ? 'غير معروف' : (nameRows.first['name'] as String? ?? ''),
+        partyName: nameRows.isEmpty ? 'غير معروف' : (nameRows.first['name'] as String? ?? ''),
         balanceMinor: (r['balance'] as int?) ?? 0,
       ));
     }
     return out;
   }
 
-  Future<List<Map<String, dynamic>>> getPartyMovement(
-      String partyType, int partyId) async {
+  Future<List<Map<String, dynamic>>> getPartyMovement(String partyType, int partyId) async {
     final db = await _db;
-    return db.query('journal_lines',
-        where: 'party_type = ? AND party_id = ?',
-        whereArgs: [partyType, partyId],
-        orderBy: 'id ASC');
+    return db.query(
+      'journal_lines',
+      where: 'party_type = ? AND party_id = ?',
+      whereArgs: [partyType, partyId],
+      orderBy: 'id ASC',
+    );
   }
 }

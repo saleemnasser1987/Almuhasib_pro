@@ -13,12 +13,15 @@ class PurchasesRepository {
         _appDb = appDatabase;
 
   Future<Database> get _db async {
-    if (_database != null) return _database!;
-    if (_appDb != null) return _appDb!.database;
+    final db = _database;
+    if (db != null) return db;
+    final appDb = _appDb;
+    if (appDb != null) return appDb.database;
     return AppDatabase.instance.database;
   }
 
   Future<int> postPurchase(PurchaseInvoiceInput draft) => createPurchase(draft);
+
   Future<int> createPurchase(PurchaseInvoiceInput draft) async {
     if (draft.items.isEmpty) throw ArgumentError('الفاتورة بدون أصناف');
     final db = await _db;
@@ -26,8 +29,7 @@ class PurchasesRepository {
       final subtotal = draft.items.fold<int>(0, (s, i) => s + i.lineTotalMinor);
       final total = subtotal - draft.discountMinor;
       if (total < 0) throw ArgumentError('الخصم أكبر من الإجمالي');
-      final paidMinor =
-          draft.paymentMethod == 'credit' ? draft.paidMinor : total;
+      final paidMinor = draft.paymentMethod == 'credit' ? draft.paidMinor : total;
       final effectivePartyId = draft.partyId ?? draft.supplierId;
 
       final purchaseId = await txn.insert('purchases', {
@@ -59,8 +61,9 @@ class PurchasesRepository {
           'qty_delta_milli': item.qtyMilli,
         });
         await txn.rawUpdate(
-            'UPDATE products SET stock_milli = stock_milli + ?, buy_price_minor = ? WHERE id = ?',
-            [item.qtyMilli, item.unitCostMinor, item.productId]);
+          'UPDATE products SET stock_milli = stock_milli + ?, buy_price_minor = ? WHERE id = ?',
+          [item.qtyMilli, item.unitCostMinor, item.productId],
+        );
       }
 
       final accounts = await ChartOfAccounts.ensureDefaults(txn);
@@ -68,8 +71,7 @@ class PurchasesRepository {
         'reference': 'PUR-$purchaseId',
         'description': 'فاتورة شراء ${draft.invoiceNumber}',
       });
-      Future<void> line(String code, int debit, int credit,
-          {String? partyType, int? partyId}) async {
+      Future<void> line(String code, int debit, int credit, {String? partyType, int? partyId}) async {
         if (debit == 0 && credit == 0) return;
         await txn.insert('journal_lines', {
           'entry_id': entryId,
@@ -90,14 +92,18 @@ class PurchasesRepository {
       }
       final payable = total - paidMinor;
       if (payable > 0) {
-        await line(ChartOfAccounts.accountsPayableCode, 0, payable,
-            partyType: draft.partyType, partyId: effectivePartyId);
+        await line(
+          ChartOfAccounts.accountsPayableCode,
+          0,
+          payable,
+          partyType: draft.partyType,
+          partyId: effectivePartyId,
+        );
       }
       if (draft.discountMinor > 0) {
         await line(ChartOfAccounts.salesDiscountCode, 0, draft.discountMinor);
       }
-      if (paidMinor > 0 &&
-          (draft.paymentMethod == 'cash' || draft.paymentMethod == 'bank')) {
+      if (paidMinor > 0 && (draft.paymentMethod == 'cash' || draft.paymentMethod == 'bank')) {
         await txn.insert('cash_transactions', {
           'direction': 'out',
           'payment_method': draft.paymentMethod,
@@ -108,5 +114,12 @@ class PurchasesRepository {
       }
       return purchaseId;
     });
+  }
+
+  Future<Map<String, dynamic>?> getById(int id) async {
+    final db = await _db;
+    final rows = await db.query('purchases', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return null;
+    return rows.first;
   }
 }

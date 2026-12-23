@@ -9,34 +9,40 @@ class SalesRepository {
   final Database? _database;
   final AppDatabase? _appDb;
 
-  // يقبل الاثنين: Database مباشرة من الاختبارات، أو AppDatabase من الشاشات
-  // وإذا ما انعطى شي، يستخدم AppDatabase.instance
   SalesRepository({Database? database, AppDatabase? appDatabase})
       : _database = database,
         _appDb = appDatabase;
 
   Future<Database> get _db async {
-    if (_database != null) return _database!;
-    if (_appDb != null) return _appDb!.database;
+    final db = _database;
+    if (db != null) return db;
+    final appDb = _appDb;
+    if (appDb != null) return appDb.database;
     return AppDatabase.instance.database;
   }
 
-  // الاسم اللي تناديه الاختبارات والشاشات
   Future<int> postSale(SaleInvoiceInput draft) => createSale(draft);
-  // الاسم اللي كنت تناديه أنت قبل
+
   Future<int> createSale(SaleInvoiceInput draft) async {
     if (draft.items.isEmpty) throw ArgumentError('الفاتورة بدون أصناف');
     final db = await _db;
     return db.transaction<int>((txn) async {
-      // 1. فحص المخزون أولاً - قبل أي insert
       for (final item in draft.items) {
-        final rows = await txn.query('products',
-            columns: ['stock_milli', 'buy_price_minor'],
-            where: 'id = ?', whereArgs: [item.productId]);
+        final rows = await txn.query(
+          'products',
+          columns: ['stock_milli', 'buy_price_minor'],
+          where: 'id = ?',
+          whereArgs: [item.productId],
+        );
         if (rows.isEmpty) throw StateError('المنتج غير موجود');
         final stock = (rows.first['stock_milli'] as int?) ?? 0;
         if (stock < item.qtyMilli) {
-          throw const InsufficientStockException();
+          throw InsufficientStockException(
+            'المخزون غير كافٍ للصنف #${item.productId}',
+            item.productId,
+            item.qtyMilli,
+            stock,
+          );
         }
       }
 
@@ -61,10 +67,13 @@ class SalesRepository {
 
       var totalCogs = 0;
       for (final item in draft.items) {
-        final prod = (await txn.query('products',
-            columns: ['buy_price_minor'],
-            where: 'id = ?',
-            whereArgs: [item.productId])).first;
+        final prod = (await txn.query(
+          'products',
+          columns: ['buy_price_minor'],
+          where: 'id = ?',
+          whereArgs: [item.productId],
+        ))
+            .first;
         final costPerUnit = (prod['buy_price_minor'] as int?) ?? 0;
         final lineCogs = item.qtyMilli * costPerUnit ~/ 1000;
         totalCogs += lineCogs;
@@ -84,8 +93,9 @@ class SalesRepository {
           'qty_delta_milli': -item.qtyMilli,
         });
         await txn.rawUpdate(
-            'UPDATE products SET stock_milli = stock_milli - ? WHERE id = ?',
-            [item.qtyMilli, item.productId]);
+          'UPDATE products SET stock_milli = stock_milli - ? WHERE id = ?',
+          [item.qtyMilli, item.productId],
+        );
       }
 
       final accounts = await ChartOfAccounts.ensureDefaults(txn);
@@ -93,8 +103,7 @@ class SalesRepository {
         'reference': 'SALE-$saleId',
         'description': 'فاتورة بيع ${draft.invoiceNumber}',
       });
-      Future<void> line(String code, int debit, int credit,
-          {String? partyType, int? partyId}) async {
+      Future<void> line(String code, int debit, int credit, {String? partyType, int? partyId}) async {
         if (debit == 0 && credit == 0) return;
         await txn.insert('journal_lines', {
           'entry_id': entryId,
@@ -113,8 +122,13 @@ class SalesRepository {
       }
       final receivable = total - paidMinor;
       if (receivable > 0) {
-        await line(ChartOfAccounts.accountsReceivableCode, receivable, 0,
-            partyType: draft.partyType, partyId: effectivePartyId);
+        await line(
+          ChartOfAccounts.accountsReceivableCode,
+          receivable,
+          0,
+          partyType: draft.partyType,
+          partyId: effectivePartyId,
+        );
       }
       if (draft.discountMinor > 0) {
         await line(ChartOfAccounts.salesDiscountCode, draft.discountMinor, 0);
@@ -127,8 +141,7 @@ class SalesRepository {
         await line(ChartOfAccounts.inventoryCode, 0, totalCogs);
       }
 
-      if (paidMinor > 0 &&
-          (draft.paymentMethod == 'cash' || draft.paymentMethod == 'bank')) {
+      if (paidMinor > 0 && (draft.paymentMethod == 'cash' || draft.paymentMethod == 'bank')) {
         await txn.insert('cash_transactions', {
           'direction': 'in',
           'payment_method': draft.paymentMethod,
@@ -143,8 +156,7 @@ class SalesRepository {
 
   Future<Map<String, dynamic>?> getById(int id) async {
     final db = await _db;
-    final rows =
-        await db.query('sales', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await db.query('sales', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return null;
     return rows.first;
   }
