@@ -58,8 +58,6 @@ class InvoiceReversalService {
             'account_id': l['account_id'],
             'debit_minor': l['credit_minor'],
             'credit_minor': l['debit_minor'],
-            'party_type': l['party_type'],
-            'party_id': l['party_id'],
           });
         }
       }
@@ -133,8 +131,6 @@ class InvoiceReversalService {
             'account_id': l['account_id'],
             'debit_minor': l['credit_minor'],
             'credit_minor': l['debit_minor'],
-            'party_type': l['party_type'],
-            'party_id': l['party_id'],
           });
         }
       }
