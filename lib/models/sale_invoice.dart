@@ -1,6 +1,16 @@
 class InsufficientStockException implements Exception {
   final String message;
-  const InsufficientStockException([this.message = 'المخزون غير كافٍ']);
+  final int? productId;
+  final int? requestedMilli;
+  final int? availableMilli;
+
+  const InsufficientStockException([
+    this.message = 'المخزون غير كافٍ',
+    this.productId,
+    this.requestedMilli,
+    this.availableMilli,
+  ]);
+
   @override
   String toString() => 'InsufficientStockException: $message';
 }
