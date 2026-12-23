@@ -1,57 +1,42 @@
+class InsufficientStockException implements Exception {
+  final String message;
+  const InsufficientStockException([this.message = 'المخزون غير كافٍ']);
+  @override
+  String toString() => 'InsufficientStockException: $message';
+}
+
 class SaleItemInput {
   final int productId;
   final String description;
-  final int qtyMilli;
-  final int unitPriceMinor;
-
+  final int qtyMilli; // الكمية بالملي - 1000 = 1
+  final int unitPriceMinor; // سعر الوحدة بالهللة / فلس
   const SaleItemInput({
     required this.productId,
-    required this.description,
+    this.description = '',
     required this.qtyMilli,
     required this.unitPriceMinor,
   });
 
-  int get lineTotalMinor => ((qtyMilli * unitPriceMinor) / 1000).round();
+  int get lineTotalMinor => qtyMilli * unitPriceMinor ~/ 1000;
 }
 
-class SaleInvoiceDraft {
+class SaleInvoiceInput {
   final String invoiceNumber;
   final int? customerId;
   final String partyType;
   final int? partyId;
-  final String paymentMethod;
-  final String? partialPaymentMethod; // 'cash' | 'bank' for credit invoices with partial payment
+  final String paymentMethod; // cash | credit | bank
   final int discountMinor;
   final int paidMinor;
   final List<SaleItemInput> items;
-
-  const SaleInvoiceDraft({
+  const SaleInvoiceInput({
     required this.invoiceNumber,
     this.customerId,
     this.partyType = 'customer',
     this.partyId,
     this.paymentMethod = 'cash',
-    this.partialPaymentMethod,
     this.discountMinor = 0,
-    required this.paidMinor,
+    this.paidMinor = 0,
     required this.items,
-  });
-}
-
-class PostedSaleResult {
-  final int saleId;
-  final int journalEntryId;
-  final int subtotalMinor;
-  final int discountMinor;
-  final int totalMinor;
-  final int paidMinor;
-
-  const PostedSaleResult({
-    required this.saleId,
-    required this.journalEntryId,
-    required this.subtotalMinor,
-    required this.discountMinor,
-    required this.totalMinor,
-    required this.paidMinor,
   });
 }
