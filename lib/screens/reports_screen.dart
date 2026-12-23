@@ -111,7 +111,7 @@ class ReportsScreen extends StatelessWidget {
     double total = 0;
     for (final p in products) {
       final qtyMilli = _asInt(p['stock_milli']);
-      final unitMinor = _asInt(isBuyPrice ? p['cost_minor'] : p['price_minor']);
+      final unitMinor = _asInt(isBuyPrice ? p['buy_price_minor'] : p['sell_price_minor']);
       total += (qtyMilli / 1000.0) * (unitMinor / 100.0);
     }
 
@@ -144,7 +144,7 @@ class ReportsScreen extends StatelessWidget {
                         double recalc = 0;
                         for (final item in list) {
                           final qMilli = _asInt(item['stock_milli']);
-                          final cMinor = _asInt(item['cost_minor']);
+                          final cMinor = _asInt(item['buy_price_minor']);
                           recalc += (qMilli / 1000.0) * (cMinor / 100.0);
                         }
                         setLocalState(() => total = recalc);
@@ -422,6 +422,8 @@ class _InvoicesSummaryReportPageState extends State<_InvoicesSummaryReportPage> 
   @override
   void initState() {
     super.initState();
+    if (widget.mode == 'sales') _topTab = 'sales';
+    if (widget.mode == 'purchases') _topTab = 'purchases';
     _load();
   }
 
@@ -705,7 +707,7 @@ class _InventoryStockReportPageState extends State<_InventoryStockReportPage> {
                         color: AppTheme.cardDark,
                         child: ListTile(
                           title: Text((p['name'] ?? '').toString()),
-                          subtitle: Text('سعر الشراء: ${_fmtMinor(_asInt(p['cost_minor']))} | سعر البيع: ${_fmtMinor(_asInt(p['price_minor']))}'),
+                          subtitle: Text('سعر الشراء: ${_fmtMinor(_asInt(p['buy_price_minor']))} | سعر البيع: ${_fmtMinor(_asInt(p['sell_price_minor']))}'),
                           trailing: Text('الرصيد: ${_fmtQtyMilli(_asInt(p['stock_milli']))}'),
                         ),
                       );
@@ -753,19 +755,52 @@ class _GenericReportPageState extends State<_GenericReportPage> {
     try {
       switch (widget.kind) {
         case 'product_sales':
-          data = _asMapList(await _repo.getProductSalesReport());
+          data = _asMapList(await _repo.getPostedSaleItems());
           break;
         case 'cashbox':
-          data = _asMapList(await _repo.getCashboxTransactions());
+          final ledger = await _repo.getCashLedger();
+          data = ledger
+              .map((row) => <String, dynamic>{
+                    'id': row.id,
+                    'description': row.description ?? row.direction,
+                    'amount_minor': row.amountMinor,
+                    'running_balance_minor': row.runningBalanceMinor,
+                    'created_at': row.createdAt,
+                  })
+              .toList();
           break;
         case 'pnl':
-          data = _asMapList(await _repo.getProfitLossSummary());
+          final summary = await _repo.getCompanySummary();
+          data = [
+            <String, dynamic>{
+              'name': 'إجمالي المبيعات',
+              'amount_minor': summary.totalSales,
+            },
+            <String, dynamic>{
+              'name': 'إجمالي المشتريات',
+              'amount_minor': summary.totalPurchases,
+            },
+            <String, dynamic>{
+              'name': 'إجمالي المصروفات',
+              'amount_minor': summary.totalExpenses,
+            },
+            <String, dynamic>{
+              'name': 'رصيد الصندوق',
+              'amount_minor': summary.cashBalance,
+            },
+          ];
           break;
         case 'expenses':
-          data = _asMapList(await _repo.getExpensesReport());
+          data = _asMapList(await _repo.getExpenses());
           break;
         case 'balances':
-          data = _asMapList(await _repo.getPartyBalances('customer'));
+          final balances = await _repo.getPartyBalances('customer');
+          data = balances
+              .map((b) => <String, dynamic>{
+                    'name': b.partyName,
+                    'balance_minor': b.balanceMinor,
+                  })
+              .toList();
           break;
         default:
           data = _asMapList(await _repo.getPostedSales());
@@ -820,11 +855,13 @@ class _GenericReportPageState extends State<_GenericReportPage> {
                           final row = filtered[i];
                           final title = (row['name'] ?? row['description'] ?? row['reference'] ?? row['invoice_number'] ?? 'سجل #${i + 1}').toString();
                           final dateStr = ReportsScreen._fmtDate(row['created_at']);
+                          final amt = row['amount_minor'] ?? row['balance_minor'] ?? row['total_minor'];
                           return Card(
                             color: AppTheme.cardDark,
                             child: ListTile(
                               title: Text(title),
                               subtitle: Text(dateStr == '-' ? row.toString() : 'التاريخ: $dateStr'),
+                              trailing: amt == null ? null : Text(_fmtMinor(_asInt(amt))),
                             ),
                           );
                         },
