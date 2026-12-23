@@ -7,7 +7,6 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  // للاختبارات
   factory AppDatabase.forTesting(Database db) => AppDatabase._(testDb: db);
 
   static const String fileName = 'almuhasib_pro.db';
@@ -18,7 +17,7 @@ class AppDatabase {
 
   Future<Database> get database async {
     final testDb = _testDb;
-    if (testDb != null) return testDb; // بدون ! عشان ما يطلع warning
+    if (testDb != null) return testDb;
     if (_db != null) return _db!;
     final path = join(await getDatabasesPath(), fileName);
     _db = await openDatabase(
@@ -30,7 +29,6 @@ class AppDatabase {
     return _db!;
   }
 
-  // مهم: ترجع AppDatabase مو Database، عشان الاختبارات
   static Future<AppDatabase> openInMemoryForTesting() async {
     final db = await openDatabase(
       inMemoryDatabasePath,
@@ -50,7 +48,6 @@ class AppDatabase {
     return db.transaction(action);
   }
 
-  // مهم: ترجع String مو List، عشان الاختبار يسوي .toLowerCase()
   Future<String> integrityCheck() async {
     final db = await database;
     final result = await db.rawQuery('PRAGMA integrity_check');
@@ -140,7 +137,6 @@ class AppDatabase {
       posted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
     ''',
-    // V3: أضفنا party_type و party_id
     '''
     CREATE TABLE journal_lines(
       id INTEGER PRIMARY KEY,
@@ -170,7 +166,9 @@ class AppDatabase {
     for (final idx in _indexesV2) {
       await db.execute(idx);
     }
-    await ChartOfAccounts.ensureDefaults(db as Transaction);
+    // مصحح: بدون as Transaction
+    // لأن ensureDefaults الحين تقبل DatabaseExecutor
+    await ChartOfAccounts.ensureDefaults(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
