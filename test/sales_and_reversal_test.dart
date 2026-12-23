@@ -98,7 +98,7 @@ void main() {
     }
 
     test('posts cash sale, updates stock/cash, and balances journal', () async {
-      final draft = SaleInvoiceDraft(
+      final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1001',
         customerId: customerId,
         discountMinor: 0,
@@ -134,7 +134,7 @@ void main() {
     });
 
     test('posts credit sale with discount and balances journal', () async {
-      final draft = SaleInvoiceDraft(
+      final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1002',
         customerId: customerId,
         discountMinor: 500,
@@ -157,7 +157,7 @@ void main() {
     });
 
     test('rejects sale when stock is insufficient without side effects', () async {
-      final draft = SaleInvoiceDraft(
+      final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1003',
         customerId: customerId,
         discountMinor: 0,
@@ -185,7 +185,7 @@ void main() {
 
     test('voidSale reverses stock, cash, and posts balanced reversal entry', () async {
       final result = await salesRepo.postSale(
-        SaleInvoiceDraft(
+        SaleInvoiceInput(
           invoiceNumber: 'S-1004',
           customerId: customerId,
           discountMinor: 0,

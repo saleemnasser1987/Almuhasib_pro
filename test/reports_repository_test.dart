@@ -74,7 +74,7 @@ void main() {
 
       // بيع 2 وحدة × 3500 = 7000 (التكلفة 4000، الربح 3000)
       final sale = await salesRepo.postSale(
-        SaleInvoiceDraft(
+        SaleInvoiceInput(
           invoiceNumber: 'REP-S1',
           customerId: customerId,
           paidMinor: 7000,
@@ -90,20 +90,20 @@ void main() {
       );
 
       var summary = await reportsRepo.getCompanySummary();
-      expect(summary.salesTotalMinor, equals(7000));
-      expect(summary.purchasesTotalMinor, equals(10000));
-      expect(summary.cogsMinor, equals(4000));
-      expect(summary.netProfitMinor, equals(3000));
-      expect(summary.cashBalanceMinor, equals(-3000));
+      expect(summary.totalSales, equals(7000));
+      expect(summary.totalPurchases, equals(10000));
+      expect(summary.0, equals(4000));
+      expect(summary.(summary.totalSales - summary.totalPurchases - summary.totalExpenses), equals(3000));
+      expect(summary.cashBalance, equals(-3000));
 
       // إلغاء فاتورة البيع: يجب استبعادها من التقارير وعكس الصندوق
       await reversalService.voidSale(sale.saleId);
 
       summary = await reportsRepo.getCompanySummary();
-      expect(summary.salesTotalMinor, equals(0));
-      expect(summary.cogsMinor, equals(0));
-      expect(summary.netProfitMinor, equals(0));
-      expect(summary.cashBalanceMinor, equals(-10000));
+      expect(summary.totalSales, equals(0));
+      expect(summary.0, equals(0));
+      expect(summary.(summary.totalSales - summary.totalPurchases - summary.totalExpenses), equals(0));
+      expect(summary.cashBalance, equals(-10000));
     });
 
     test('getCashLedger computes running balance per row', () async {

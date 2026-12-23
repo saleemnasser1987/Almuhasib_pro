@@ -98,7 +98,7 @@ void main() {
     }
 
     test('posts cash purchase, updates stock/cost/cash, and balances journal', () async {
-      final draft = PurchaseInvoiceDraft(
+      final draft = PurchaseInvoiceInput(
         invoiceNumber: 'P-1001',
         supplierId: supplierId,
         discountMinor: 0,
@@ -135,7 +135,7 @@ void main() {
     });
 
     test('posts credit purchase with discount and balances journal', () async {
-      final draft = PurchaseInvoiceDraft(
+      final draft = PurchaseInvoiceInput(
         invoiceNumber: 'P-1002',
         supplierId: supplierId,
         discountMinor: 500,
@@ -159,7 +159,7 @@ void main() {
 
     test('voidPurchase reverses stock, cash, and posts balanced reversal entry', () async {
       final result = await purchasesRepo.postPurchase(
-        PurchaseInvoiceDraft(
+        PurchaseInvoiceInput(
           invoiceNumber: 'P-1003',
           supplierId: supplierId,
           discountMinor: 0,
@@ -207,7 +207,7 @@ void main() {
 
     test('rejects voidPurchase when stock is insufficient to reverse', () async {
       final result = await purchasesRepo.postPurchase(
-        PurchaseInvoiceDraft(
+        PurchaseInvoiceInput(
           invoiceNumber: 'P-1004',
           supplierId: supplierId,
           discountMinor: 0,
