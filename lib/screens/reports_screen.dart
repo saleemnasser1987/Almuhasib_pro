@@ -400,8 +400,8 @@ class _InvoicesSummaryReportPageState extends State<_InvoicesSummaryReportPage> 
   String _topTab = 'stats';
   String _period = 'all';
   DateTimeRange? _customRange;
-  List<Map<String, Object?>> _sales = [];
-  List<Map<String, Object?>> _purchases = [];
+  List<PartyBalance> _sales = [];
+  List<PartyBalance> _purchases = [];
   bool _loading = true;
 
   @override
@@ -546,7 +546,7 @@ class _InvoicesListReportPageState extends State<_InvoicesListReportPage> {
   final _searchCtrl = TextEditingController();
   String _period = 'all';
   DateTimeRange? _customRange;
-  List<Map<String, Object?>> _list = [];
+  List<PartyBalance> _list = [];
   bool _loading = true;
 
   @override
@@ -658,7 +658,7 @@ class _InvoicesListReportPageState extends State<_InvoicesListReportPage> {
 }
 
 class _InvoicesBodyList extends StatelessWidget {
-  final List<Map<String, Object?>> items;
+  final List<PartyBalance> items;
   final String defaultParty;
 
   const _InvoicesBodyList({required this.items, required this.defaultParty});
@@ -702,7 +702,7 @@ class _ProductSalesReportPageState extends State<_ProductSalesReportPage> {
   String _period = 'all';
   DateTimeRange? _customRange;
   String _sortMode = 'most';
-  List<Map<String, Object?>> _items = [];
+  List<PartyBalance> _items = [];
   bool _loading = true;
 
   @override
@@ -815,7 +815,7 @@ class _PartyMovementReportPageState extends State<_PartyMovementReportPage> {
   String _period = 'all';
   DateTimeRange? _customRange;
   bool _moreActive = true;
-  List<Map<String, Object?>> _rows = [];
+  List<PartyBalance> _rows = [];
   bool _loading = true;
 
   @override
@@ -934,9 +934,9 @@ class _SingleItemMovementPageState extends State<_SingleItemMovementPage> {
   final _searchCtrl = TextEditingController();
   String _period = 'all';
   DateTimeRange? _customRange;
-  List<Map<String, Object?>> _products = [];
-  List<Map<String, Object?>> _saleItems = [];
-  List<Map<String, Object?>> _purchaseItems = [];
+  List<PartyBalance> _products = [];
+  List<PartyBalance> _saleItems = [];
+  List<PartyBalance> _purchaseItems = [];
   bool _loading = true;
 
   @override
@@ -1050,7 +1050,7 @@ class _PartyProfitPurchasePageState extends State<_PartyProfitPurchasePage> {
   final _searchCtrl = TextEditingController();
   String _period = 'all';
   DateTimeRange? _customRange;
-  List<Map<String, Object?>> _rows = [];
+  List<PartyBalance> _rows = [];
   bool _loading = true;
 
   @override
@@ -1256,7 +1256,7 @@ class _InstallmentsReportPage extends StatefulWidget {
 
 class _InstallmentsReportPageState extends State<_InstallmentsReportPage> {
   final _repo = ReportsRepository();
-  List<Map<String, Object?>> _customers = [];
+  List<PartyBalance> _customers = [];
   bool _loading = true;
 
   @override
@@ -1266,7 +1266,7 @@ class _InstallmentsReportPageState extends State<_InstallmentsReportPage> {
   }
 
   Future<void> _load() async {
-    final rows = await _repo.getPartyBalances(isCustomer: true);
+    final rows = await _repo.getPartyBalances('customer');
     if (!mounted) return;
     setState(() {
       _customers = rows.where((e) => ((e['balance_minor'] as int?) ?? 0) > 0).toList();
@@ -1333,11 +1333,11 @@ class _ProfitLossReportPageState extends State<_ProfitLossReportPage> {
           : ListView(
               padding: const EdgeInsets.all(14),
               children: [
-                _StatTile(title: 'إجمالي المبيعات (المعتمدة)', value: '${_fmtMinor(s.salesTotalMinor)} ر.ي', icon: Icons.trending_up),
-                _StatTile(title: 'تكلفة البضاعة المباعة (COGS)', value: '${_fmtMinor(s.cogsMinor)} ر.ي', icon: Icons.inventory_2),
-                _StatTile(title: 'إجمالي المشتريات (المعتمدة)', value: '${_fmtMinor(s.purchasesTotalMinor)} ر.ي', icon: Icons.shopping_cart),
-                _StatTile(title: 'إجمالي المصروفات', value: '${_fmtMinor(s.expensesTotalMinor)} ر.ي', icon: Icons.money_off),
-                _StatTile(title: 'صافي الربح / الخسارة', value: '${_fmtMinor(s.netProfitMinor)} ر.ي', icon: Icons.monetization_on),
+                _StatTile(title: 'إجمالي المبيعات (المعتمدة)', value: '${_fmtMinor(s.totalSales)} ر.ي', icon: Icons.trending_up),
+                _StatTile(title: 'تكلفة البضاعة المباعة (COGS)', value: '${_fmtMinor(s.0)} ر.ي', icon: Icons.inventory_2),
+                _StatTile(title: 'إجمالي المشتريات (المعتمدة)', value: '${_fmtMinor(s.totalPurchases)} ر.ي', icon: Icons.shopping_cart),
+                _StatTile(title: 'إجمالي المصروفات', value: '${_fmtMinor(s.totalExpenses)} ر.ي', icon: Icons.money_off),
+                _StatTile(title: 'صافي الربح / الخسارة', value: '${_fmtMinor(s.(summary.totalSales - summary.totalPurchases - summary.totalExpenses))} ر.ي', icon: Icons.monetization_on),
               ],
             ),
     );
@@ -1353,7 +1353,7 @@ class _ExpensesReportPage extends StatefulWidget {
 
 class _ExpensesReportPageState extends State<_ExpensesReportPage> {
   final _repo = ReportsRepository();
-  List<Map<String, Object?>> _list = [];
+  List<PartyBalance> _list = [];
   bool _loading = true;
 
   @override
@@ -1427,7 +1427,7 @@ class _CashboxReportPageState extends State<_CashboxReportPage> {
     if (!mounted) return;
     setState(() {
       _rows = rows;
-      _balanceMinor = summary.cashBalanceMinor;
+      _balanceMinor = summary.cashBalance;
       _loading = false;
     });
   }
@@ -1544,7 +1544,7 @@ class _RemainingBalancesPageState extends State<_RemainingBalancesPage> {
   final _searchCtrl = TextEditingController();
   String _period = 'all';
   DateTimeRange? _customRange;
-  List<Map<String, Object?>> _rows = [];
+  List<PartyBalance> _rows = [];
   bool _loading = true;
 
   @override
@@ -1649,7 +1649,7 @@ class _InventoryStockReportPage extends StatefulWidget {
 class _InventoryStockReportPageState extends State<_InventoryStockReportPage> {
   final _repo = ReportsRepository();
   final _searchCtrl = TextEditingController();
-  List<Map<String, Object?>> _products = [];
+  List<PartyBalance> _products = [];
   bool _loading = true;
 
   @override

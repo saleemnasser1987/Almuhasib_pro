@@ -25,10 +25,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
   Future<void> _loadCustomers() async {
     final parties = await _partiesRepo.getCustomers();
-    final balances = await _reportsRepo.getPartyBalances(isCustomer: true);
+    final balances = await _reportsRepo.getPartyBalances('customer');
     final balanceMap = <int, int>{
       for (final row in balances)
-        if (row['id'] is int) row['id'] as int: (row['balance_minor'] as int?) ?? 0,
+        row.partyId: row.balanceMinor,
     };
 
     final merged = parties

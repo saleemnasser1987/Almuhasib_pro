@@ -253,7 +253,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     setState(() => _submitting = true);
     try {
       final result = await _salesRepo.postSale(
-        SaleInvoiceDraft(
+        SaleInvoiceInput(
           invoiceNumber: _invoiceNumber,
           customerId: _accountType == 'customer' ? _selectedAccountId : null,
           partyType: _accountType,

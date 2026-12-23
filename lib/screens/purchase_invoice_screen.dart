@@ -249,7 +249,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     setState(() => _submitting = true);
     try {
       final result = await _purchasesRepo.postPurchase(
-        PurchaseInvoiceDraft(
+        PurchaseInvoiceInput(
           invoiceNumber: _invoiceNumber,
           supplierId: _accountType == 'supplier' ? _selectedAccountId : null,
           partyType: _accountType,

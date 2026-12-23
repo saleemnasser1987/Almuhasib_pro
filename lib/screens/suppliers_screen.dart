@@ -25,10 +25,10 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
   Future<void> _loadSuppliers() async {
     final parties = await _partiesRepo.getSuppliers();
-    final balances = await _reportsRepo.getPartyBalances(isCustomer: false);
+    final balances = await _reportsRepo.getPartyBalances('supplier');
     final balanceMap = <int, int>{
       for (final row in balances)
-        if (row['id'] is int) row['id'] as int: (row['balance_minor'] as int?) ?? 0,
+        row.partyId: row.balanceMinor,
     };
 
     final merged = parties
