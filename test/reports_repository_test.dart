@@ -26,10 +26,10 @@ void main() {
     setUp(() async {
       appDb = await AppDatabase.openInMemoryForTesting();
       db = await appDb.database;
-      purchasesRepo = PurchasesRepository(database: appDb);
-      salesRepo = SalesRepository(database: appDb);
+      purchasesRepo = PurchasesRepository(appDatabase: appDb);
+      salesRepo = SalesRepository(appDatabase: appDb);
       reversalService = InvoiceReversalService(appDatabase: appDb);
-      reportsRepo = ReportsRepository(database: appDb);
+      reportsRepo = ReportsRepository(appDatabase: appDb);
 
       productId = await db.insert('products', {
         'name': 'صنف تقارير',

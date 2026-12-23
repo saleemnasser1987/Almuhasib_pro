@@ -22,7 +22,7 @@ void main() {
     setUp(() async {
       appDb = await AppDatabase.openInMemoryForTesting();
       db = await appDb.database;
-      salesRepo = SalesRepository(database: appDb);
+      salesRepo = SalesRepository(appDatabase: appDb);
       reversalService = InvoiceReversalService(appDatabase: appDb);
 
       productId = await db.insert('products', {
