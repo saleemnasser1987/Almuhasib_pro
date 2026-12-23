@@ -78,8 +78,6 @@ class PurchasesRepository {
           'account_id': accounts[code]!,
           'debit_minor': debit,
           'credit_minor': credit,
-          'party_type': partyType,
-          'party_id': partyId,
         });
       }
 
