@@ -3,6 +3,31 @@ import '../core/database/chart_of_accounts.dart';
 
 enum PartyType { customer, supplier, employee }
 
+// هذا الكلاس كان موجود في ملفك الأصلي - الشاشات تعتمد عليه
+// لا تحذفه ولا تغير أسماء حقوله
+class PartyRecord {
+  final int? id;
+  final String name;
+  final String? phone;
+  final bool isActive;
+
+  const PartyRecord({
+    this.id,
+    required this.name,
+    this.phone,
+    this.isActive = true,
+  });
+
+  factory PartyRecord.fromMap(Map<String, Object?> map) {
+    return PartyRecord(
+      id: map['id'] as int?,
+      name: map['name'] as String,
+      phone: map['phone'] as String?,
+      isActive: ((map['active'] as int?) ?? 1) == 1,
+    );
+  }
+}
+
 class PartiesRepository {
   final AppDatabase _db = AppDatabase.instance;
 
@@ -13,7 +38,6 @@ class PartiesRepository {
       case PartyType.employee:
         return 'employees';
       case PartyType.customer:
-      default:
         return 'customers';
     }
   }
@@ -25,88 +49,64 @@ class PartiesRepository {
       case PartyType.employee:
         return 'employee';
       case PartyType.customer:
-      default:
         return 'customer';
     }
   }
 
-  // ============ دوال الشاشات القديمة - لا تغير أسماءها ============
+  // ===== الشاشات القديمة - ترجع PartyRecord =====
 
-  Future<List<Map<String, dynamic>>> getCustomers() async {
+  Future<List<PartyRecord>> getCustomers({bool includeInactive = false}) =>
+      getByType(PartyType.customer, includeInactive: includeInactive);
+
+  Future<List<PartyRecord>> getSuppliers({bool includeInactive = false}) =>
+      getByType(PartyType.supplier, includeInactive: includeInactive);
+
+  Future<List<PartyRecord>> getEmployees({bool includeInactive = false}) =>
+      getByType(PartyType.employee, includeInactive: includeInactive);
+
+  Future<List<PartyRecord>> getByType(
+    PartyType type, {
+    bool includeInactive = false,
+  }) async {
     final db = await _db.database;
-    return db.query('customers',
-        columns: ['id', 'name', 'phone', 'active'],
-        where: 'active = 1',
-        orderBy: 'name COLLATE NOCASE ASC');
+    final rows = await db.query(
+      _tableFor(type),
+      where: includeInactive ? null : 'active = 1',
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+    return rows.map(PartyRecord.fromMap).toList();
   }
 
-  Future<List<Map<String, dynamic>>> getSuppliers() async {
-    final db = await _db.database;
-    return db.query('suppliers',
-        columns: ['id', 'name', 'phone', 'active'],
-        where: 'active = 1',
-        orderBy: 'name COLLATE NOCASE ASC');
-  }
+  // اسم بديل للفواتير
+  Future<List<PartyRecord>> getAll(PartyType type) => getByType(type);
 
-  Future<List<Map<String, dynamic>>> getEmployees() async {
-    final db = await _db.database;
-    return db.query('employees',
-        columns: ['id', 'name', 'phone', 'active'],
-        where: 'active = 1',
-        orderBy: 'name COLLATE NOCASE ASC');
-  }
-
-  // دالة عامة - للفواتير
-  Future<List<Map<String, dynamic>>> getAll(PartyType type) async {
-    final db = await _db.database;
-    return db.query(_tableFor(type),
-        columns: ['id', 'name', 'phone', 'active'],
-        where: 'active = 1',
-        orderBy: 'name COLLATE NOCASE ASC');
-  }
-
-  // ============ الإضافة مع الرصيد الافتتاحي بقيد ============
-  // openingBalanceMinor بالهللة: 100.50 = 10050
+  // ===== الإضافة مع الرصيد الافتتاحي =====
 
   Future<int> addCustomer({
     required String name,
     String? phone,
     int openingBalanceMinor = 0,
-  }) {
-    return _add(PartyType.customer,
-        name: name, phone: phone, openingBalanceMinor: openingBalanceMinor);
-  }
+  }) =>
+      add(PartyType.customer,
+          name: name, phone: phone, openingBalanceMinor: openingBalanceMinor);
 
   Future<int> addSupplier({
     required String name,
     String? phone,
     int openingBalanceMinor = 0,
-  }) {
-    return _add(PartyType.supplier,
-        name: name, phone: phone, openingBalanceMinor: openingBalanceMinor);
-  }
+  }) =>
+      add(PartyType.supplier,
+          name: name, phone: phone, openingBalanceMinor: openingBalanceMinor);
 
   Future<int> addEmployee({
     required String name,
     String? phone,
     int openingBalanceMinor = 0,
-  }) {
-    return _add(PartyType.employee,
-        name: name, phone: phone, openingBalanceMinor: openingBalanceMinor);
-  }
+  }) =>
+      add(PartyType.employee,
+          name: name, phone: phone, openingBalanceMinor: openingBalanceMinor);
 
-  // دالة عامة - نفس الشي، عشان أي كود قديم ينادي add
   Future<int> add(
-    PartyType type, {
-    required String name,
-    String? phone,
-    int openingBalanceMinor = 0,
-  }) {
-    return _add(type,
-        name: name, phone: phone, openingBalanceMinor: openingBalanceMinor);
-  }
-
-  Future<int> _add(
     PartyType type, {
     required String name,
     String? phone,
@@ -118,7 +118,6 @@ class PartiesRepository {
       throw ArgumentError('الرصيد الافتتاحي لا يمكن أن يكون سالباً');
     }
 
-    // مهم: نستخدم _db.transaction مو db.transaction
     return _db.transaction<int>((txn) async {
       final partyId = await txn.insert(_tableFor(type), {
         'name': cleanName,
@@ -132,13 +131,13 @@ class PartiesRepository {
       final partyTypeStr = _partyTypeString(type);
 
       final partyAccountCode = switch (type) {
-        PartyType.supplier => ChartOfAccounts.accountsPayableCode, // 2010
-        PartyType.employee => ChartOfAccounts.employeeReceivableCode, // 1130
-        PartyType.customer => ChartOfAccounts.accountsReceivableCode, // 1120
+        PartyType.supplier => ChartOfAccounts.accountsPayableCode,
+        PartyType.employee => ChartOfAccounts.employeeReceivableCode,
+        PartyType.customer => ChartOfAccounts.accountsReceivableCode,
       };
 
       final partyAccountId = accountsByCode[partyAccountCode];
-      final equityAccountId = accountsByCode[ChartOfAccounts.equityCode]; // 3010
+      final equityAccountId = accountsByCode[ChartOfAccounts.equityCode];
       if (partyAccountId == null || equityAccountId == null) {
         throw StateError('شجرة الحسابات غير مكتملة');
       }
@@ -149,9 +148,6 @@ class PartiesRepository {
       });
 
       if (type == PartyType.supplier) {
-        // مورد: له عليك
-        // من حـ / رأس المال 3010 مدين
-        // إلى حـ / الموردين 2010 دائن
         await txn.insert('journal_lines', {
           'entry_id': entryId,
           'account_id': equityAccountId,
@@ -169,9 +165,6 @@ class PartiesRepository {
           'party_id': partyId,
         });
       } else {
-        // عميل / موظف: عليه لك
-        // من حـ / العملاء 1120 مدين
-        // إلى حـ / رأس المال 3010 دائن
         await txn.insert('journal_lines', {
           'entry_id': entryId,
           'account_id': partyAccountId,
@@ -193,35 +186,26 @@ class PartiesRepository {
     });
   }
 
-  // ============ التعديل والإيقاف - أسماء قديمة ============
+  // ===== التعديل والإيقاف - أسماء قديمة =====
 
-  Future<int> updateDetails(
-    PartyType type,
-    int id, {
-    required String name,
-    String? phone,
-  }) async {
+  Future<void> updateDetails(PartyType type, PartyRecord record) async {
+    if (record.id == null) throw ArgumentError('Party id is required');
     final db = await _db.database;
-    return db.update(
+    await db.update(
       _tableFor(type),
-      {'name': name.trim(), 'phone': phone?.trim()},
+      {
+        'name': record.name.trim(),
+        'phone': record.phone?.trim(),
+        'active': record.isActive ? 1 : 0,
+      },
       where: 'id = ?',
-      whereArgs: [id],
+      whereArgs: [record.id],
     );
   }
 
-  // اسم بديل - عشان لو شاشة تنادي update
-  Future<int> update(
-    PartyType type,
-    int id, {
-    required String name,
-    String? phone,
-  }) =>
-      updateDetails(type, id, name: name, phone: phone);
-
-  Future<int> setActive(PartyType type, int id, bool active) async {
+  Future<void> setActive(PartyType type, int id, bool active) async {
     final db = await _db.database;
-    return db.update(
+    await db.update(
       _tableFor(type),
       {'active': active ? 1 : 0},
       where: 'id = ?',
@@ -229,10 +213,16 @@ class PartiesRepository {
     );
   }
 
-  Future<int> deactivate(PartyType type, int id) => setActive(type, id, false);
-  Future<int> activate(PartyType type, int id) => setActive(type, id, true);
+  Future<void> setCustomerActive(int id, bool active) =>
+      setActive(PartyType.customer, id, active);
 
-  // ============ الرصيد وكشف الحساب ============
+  Future<void> setSupplierActive(int id, bool active) =>
+      setActive(PartyType.supplier, id, active);
+
+  Future<void> setEmployeeActive(int id, bool active) =>
+      setActive(PartyType.employee, id, active);
+
+  // ===== الرصيد وكشف الحساب =====
 
   Future<int> getBalanceMinor(PartyType type, int partyId) async {
     final db = await _db.database;
@@ -240,8 +230,7 @@ class PartiesRepository {
       '''
       SELECT COALESCE(SUM(debit_minor),0) AS total_debit,
              COALESCE(SUM(credit_minor),0) AS total_credit
-      FROM journal_lines
-      WHERE party_type = ? AND party_id = ?
+      FROM journal_lines WHERE party_type = ? AND party_id = ?
       ''',
       [_partyTypeString(type), partyId],
     );
