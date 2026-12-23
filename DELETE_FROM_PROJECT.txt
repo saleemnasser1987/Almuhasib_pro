@@ -1,2 +1,0 @@
-Delete lib/services/local_db.dart from your repository.
-Keep shared_preferences in pubspec.yaml because settings_screen.dart and app_lock_service.dart still use it.
