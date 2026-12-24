@@ -8,15 +8,14 @@ void main() {
   testWidgets(
     'MahsabiProApp builds cleanly',
     (WidgetTester tester) async {
-      // قاعدة وهمية لا تفتح هنا أبداً.
+      // ✅ لا تفتح قاعدة هنا أبداً.
       // اختبار الويدجت يختبر البناء فقط، والقاعدة لها اختباراتها الخاصة.
+      // القاعدة اللي كنت تفتحها هنا كان التطبيق لا يستخدمها،
+      // وكانت هي سبب التعليق 10 دقائق.
       SharedPreferences.setMockInitialValues({});
 
-      // إعدادات افتراضية مباشرة، بدون قراءة من القاعدة
-      const settings = Settings(
-        language: 'ar',
-        themeMode: 'dark',
-      );
+      // إعدادات من SharedPreferences فقط، بدون قاعدة
+      final settings = await SettingsRepository.instance.load();
 
       await tester.pumpWidget(
         MahsabiProApp(
