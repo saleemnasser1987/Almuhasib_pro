@@ -22,16 +22,15 @@ class CashTransactionRecord {
   });
 
   factory CashTransactionRecord.fromMap(Map<String, Object?> map) {
-    final dir = (map['direction'] as String) == 'in'
-        ? CashDirection.inFlow
-        : CashDirection.outFlow;
+    final rawDir = (map['direction'] as String?) ?? 'out';
+    final dir = rawDir == 'in' ? CashDirection.inFlow : CashDirection.outFlow;
     return CashTransactionRecord(
-      id: map['id'] as int,
+      id: (map['id'] as num?)?.toInt() ?? 0,
       direction: dir,
-      amountMinor: (map['amount_minor'] as int?) ?? 0,
-      saleId: map['sale_id'] as int?,
-      purchaseId: map['purchase_id'] as int?,
-      expenseId: map['expense_id'] as int?,
+      amountMinor: (map['amount_minor'] as num?)?.toInt() ?? 0,
+      saleId: (map['sale_id'] as num?)?.toInt(),
+      purchaseId: (map['purchase_id'] as num?)?.toInt(),
+      expenseId: (map['expense_id'] as num?)?.toInt(),
       description: map['description'] as String?,
       createdAt: (map['created_at'] as String?) ?? '',
     );
