@@ -15,8 +15,10 @@ class ProductsRepository {
         _groupsRepo = groupsRepository ??
             ProductGroupsRepository(database: database ?? AppDatabase.instance);
 
-  static String _escapeLike(String input) =>
-      input.replaceAll('\\', '\\\\').replaceAll('%', '\%').replaceAll('_', '\_');
+  static String _escapeLike(String input) => input
+      .replaceAll(r'\', r'\\')
+      .replaceAll('%', r'\%')
+      .replaceAll('_', r'\_');
 
   Future<List<Product>> getAll({
     int? groupId,
@@ -37,7 +39,9 @@ class ProductsRepository {
     }
     if (search != null && search.trim().isNotEmpty) {
       final q = '%${_escapeLike(search.trim())}%';
-      where.add("(name LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\' OR barcode LIKE ? ESCAPE '\\')");
+      where.add(
+        "(name LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\' OR barcode LIKE ? ESCAPE '\\')",
+      );
       args.addAll([q, q, q]);
     }
 
@@ -65,19 +69,21 @@ class ProductsRepository {
 
   Future<int> createWithOpeningStock(Product product) async {
     _validateProduct(product);
-    if (product.groupId == null) {
+    if (product.groupId <= 0) {
       throw ArgumentError('يجب اختيار مجموعة للصنف');
     }
 
     return _db.transaction<int>((txn) async {
       final generatedSku = await _groupsRepo.reserveNextSku(
-        product.groupId!,
+        product.groupId,
         txn: txn,
       );
-      final initialAvg =
-          product.avgCostMinor > 0 ? product.avgCostMinor : product.lastCostMinor;
-      final initialLast =
-          product.lastCostMinor > 0 ? product.lastCostMinor : initialAvg;
+      final initialAvg = product.avgCostMinor > 0
+          ? product.avgCostMinor
+          : product.lastCostMinor;
+      final initialLast = product.lastCostMinor > 0
+          ? product.lastCostMinor
+          : initialAvg;
 
       final payload = product
           .copyWith(
@@ -105,7 +111,8 @@ class ProductsRepository {
           final accounts = await ChartOfAccounts.ensureDefaults(txn);
           final entryId = await txn.insert('journal_entries', {
             'reference': 'OPN-PRD-$id',
-            'description': 'رصيد افتتاحي للصنف ${product.name} ($generatedSku)',
+            'description':
+                'رصيد افتتاحي للصنف ${product.name} ($generatedSku)',
           });
           await txn.insert('journal_lines', {
             'entry_id': entryId,
@@ -194,24 +201,23 @@ class ProductsRepository {
         final accounts = await ChartOfAccounts.ensureDefaults(txn);
         final entryId = await txn.insert('journal_entries', {
           'reference': 'ADJ-$movementId',
-          'description': 'تسوية مخزون #$movementId (${row['name']}) - $cleanReason',
+          'description':
+              'تسوية مخزون #$movementId (${row['name']}) - $cleanReason',
         });
         final isIncrease = qtyDeltaMilli > 0;
         await txn.insert('journal_lines', {
           'entry_id': entryId,
-          'account_id': accounts[
-              isIncrease
-                  ? ChartOfAccounts.inventoryCode
-                  : ChartOfAccounts.inventoryAdjustmentCode]!,
+          'account_id': accounts[isIncrease
+              ? ChartOfAccounts.inventoryCode
+              : ChartOfAccounts.inventoryAdjustmentCode]!,
           'debit_minor': valueMinor,
           'credit_minor': 0,
         });
         await txn.insert('journal_lines', {
           'entry_id': entryId,
-          'account_id': accounts[
-              isIncrease
-                  ? ChartOfAccounts.otherIncomeCode
-                  : ChartOfAccounts.inventoryCode]!,
+          'account_id': accounts[isIncrease
+              ? ChartOfAccounts.otherIncomeCode
+              : ChartOfAccounts.inventoryCode]!,
           'debit_minor': 0,
           'credit_minor': valueMinor,
         });
@@ -245,7 +251,8 @@ class ProductsRepository {
     if (count > 0) {
       throw StateError('لا يمكن حذف الصنف لوجود حركات أو فواتير مرتبطة به');
     }
-    final deleted = await db.delete('products', where: 'id = ?', whereArgs: [id]);
+    final deleted =
+        await db.delete('products', where: 'id = ?', whereArgs: [id]);
     if (deleted == 0) {
       throw StateError('Product not found: $id');
     }
@@ -254,6 +261,9 @@ class ProductsRepository {
   void _validateProduct(Product product) {
     if (product.name.trim().isEmpty) {
       throw ArgumentError('Product name cannot be empty.');
+    }
+    if (product.groupId <= 0) {
+      throw ArgumentError('Product groupId must be positive.');
     }
     if (product.lastCostMinor < 0 ||
         product.avgCostMinor < 0 ||
