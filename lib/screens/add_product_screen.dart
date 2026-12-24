@@ -65,7 +65,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         name: _nameCtrl.text.trim(),
         sku: _skuCtrl.text.trim().isEmpty ? null : _skuCtrl.text.trim(),
         barcode: _barcodeCtrl.text.trim().isEmpty ? null : _barcodeCtrl.text.trim(),
-        costMinor: buyMinor,
+        buyPriceMinor: buyMinor,
         sellPriceMinor: sellMinor,
         stockMilli: stockMilli,
         isActive: true,
