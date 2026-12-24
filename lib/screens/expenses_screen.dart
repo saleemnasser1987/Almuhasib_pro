@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
 import '../repositories/cashbox_repository.dart';
+import '../repositories/settings_repository.dart';
 import '../theme/app_theme.dart';
+import '../utils/formatters.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -14,6 +16,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   final _repo = CashboxRepository();
 
   bool _loading = true;
+  String? _error;
   List<Map<String, dynamic>> _expenses = const [];
 
   @override
@@ -23,18 +26,22 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final db = await AppDatabase.instance.database;
       final rows = await db.query('expenses', orderBy: 'id DESC', limit: 100);
       if (!mounted) return;
       setState(() => _expenses = rows);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
-
-  String _fmtMinor(int minor) => (minor / 100).toStringAsFixed(2);
 
   Future<void> _openAddExpenseDialog() async {
     final categoryCtrl = TextEditingController(text: 'تشغيلي');
@@ -75,22 +82,38 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             onPressed: () async {
               final category = categoryCtrl.text.trim();
               final title = titleCtrl.text.trim();
-              final raw = double.tryParse(amountCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-              final amountMinor = (raw * 100).round();
-
-              if (category.isEmpty || title.isEmpty || amountMinor <= 0) {
+              final int amountMinor;
+              try {
+                amountMinor = AppFormatters.parseMoneyToMinor(amountCtrl.text);
+              } on FormatException {
+                if (!ctx.mounted) return;
                 ScaffoldMessenger.of(ctx).showSnackBar(
                   const SnackBar(content: Text('يرجى تعبئة جميع الحقول بمبلغ صحيح.')),
                 );
                 return;
               }
 
-              await _repo.recordExpense(
-                category: category,
-                title: title,
-                amountMinor: amountMinor,
-              );
-              if (ctx.mounted) Navigator.pop(ctx, true);
+              if (category.isEmpty || title.isEmpty || amountMinor <= 0) {
+                if (!ctx.mounted) return;
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('يرجى تعبئة جميع الحقول بمبلغ صحيح.')),
+                );
+                return;
+              }
+
+              try {
+                await _repo.recordExpense(
+                  category: category,
+                  title: title,
+                  amountMinor: amountMinor,
+                );
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              } catch (e) {
+                if (!ctx.mounted) return;
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text('تعذر تسجيل المصروف: $e')),
+                );
+              }
             },
             child: const Text('حفظ'),
           ),
@@ -98,9 +121,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       ),
     );
 
-    categoryCtrl.dispose();
-    titleCtrl.dispose();
-    amountCtrl.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      categoryCtrl.dispose();
+      titleCtrl.dispose();
+      amountCtrl.dispose();
+    });
 
     if (saved == true) {
       await _load();
@@ -109,6 +134,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final symbol = SettingsRepository.instance.notifier.value.currencySymbol;
     return Scaffold(
       appBar: AppBar(title: const Text('المصروفات')),
       floatingActionButton: FloatingActionButton(
@@ -117,24 +143,28 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _expenses.isEmpty
-              ? const Center(child: Text('لا توجد مصروفات مسجلة'))
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView.separated(
-                    itemCount: _expenses.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (_, i) {
-                      final e = _expenses[i];
-                      final amountMinor = (e['amount_minor'] as int?) ?? 0;
-                      return ListTile(
-                        title: Text((e['title'] as String?) ?? ''),
-                        subtitle: Text('${e['category'] ?? ''} • ${e['created_at'] ?? ''}'),
-                        trailing: Text(_fmtMinor(amountMinor)),
-                      );
-                    },
-                  ),
-                ),
+          : _error != null
+              ? Center(child: Text(_error!))
+              : _expenses.isEmpty
+                  ? const Center(child: Text('لا توجد مصروفات مسجلة'))
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView.separated(
+                        itemCount: _expenses.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final e = _expenses[i];
+                          final amountMinor = (e['amount_minor'] as int?) ?? 0;
+                          return ListTile(
+                            title: Text((e['title'] as String?) ?? ''),
+                            subtitle: Text('${e['category'] ?? ''} • ${e['created_at'] ?? ''}'),
+                            trailing: Text(
+                              AppFormatters.formatMoneyMinor(amountMinor, symbol: symbol),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
     );
   }
 }
