@@ -91,7 +91,8 @@ void main() {
     test('posts cash sale, updates stock/cash, and balances journal', () async {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1001',
-        customerId: customerId,
+        partyType: 'customer',
+        partyId: customerId,
         discountMinor: 0,
         paidMinor: 7000,
         items: [
@@ -133,7 +134,8 @@ void main() {
     test('posts credit sale with discount and balances journal', () async {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1002',
-        customerId: customerId,
+        partyType: 'customer',
+        partyId: customerId,
         discountMinor: 500,
         paidMinor: 2000,
         items: [
@@ -162,7 +164,8 @@ void main() {
     test('rejects sale when stock is insufficient without side effects', () async {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1003',
-        customerId: customerId,
+        partyType: 'customer',
+        partyId: customerId,
         discountMinor: 0,
         paidMinor: 0,
         items: [
@@ -190,7 +193,8 @@ void main() {
       final saleId = await salesRepo.postSale(
         SaleInvoiceInput(
           invoiceNumber: 'S-1004',
-          customerId: customerId,
+          partyType: 'customer',
+        partyId: customerId,
           discountMinor: 0,
           paidMinor: 7000,
           items: [

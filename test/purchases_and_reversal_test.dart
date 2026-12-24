@@ -91,7 +91,8 @@ void main() {
     test('posts cash purchase, updates stock/cost/cash, and balances journal', () async {
       final draft = PurchaseInvoiceInput(
         invoiceNumber: 'P-1001',
-        supplierId: supplierId,
+        partyType: 'supplier',
+        partyId: supplierId,
         discountMinor: 0,
         paidMinor: 6000,
         items: [
@@ -136,7 +137,8 @@ void main() {
     test('posts credit purchase with discount and balances journal', () async {
       final draft = PurchaseInvoiceInput(
         invoiceNumber: 'P-1002',
-        supplierId: supplierId,
+        partyType: 'supplier',
+        partyId: supplierId,
         discountMinor: 500,
         paidMinor: 1000,
         items: [
@@ -166,7 +168,8 @@ void main() {
       final purchaseId = await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'P-1003',
-          supplierId: supplierId,
+          partyType: 'supplier',
+        partyId: supplierId,
           discountMinor: 0,
           paidMinor: 6000,
           items: [
@@ -214,7 +217,8 @@ void main() {
       final purchaseId = await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'P-1004',
-          supplierId: supplierId,
+          partyType: 'supplier',
+        partyId: supplierId,
           discountMinor: 0,
           paidMinor: 6000,
           items: [

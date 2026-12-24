@@ -56,7 +56,8 @@ void main() {
       await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'REP-P1',
-          supplierId: supplierId,
+          partyType: 'supplier',
+          partyId: supplierId,
           paidMinor: 10000,
           items: [
             PurchaseItemInput(
@@ -72,7 +73,8 @@ void main() {
       final saleId = await salesRepo.postSale(
         SaleInvoiceInput(
           invoiceNumber: 'REP-S1',
-          customerId: customerId,
+          partyType: 'customer',
+          partyId: customerId,
           paidMinor: 7000,
           items: [
             SaleItemInput(

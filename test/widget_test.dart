@@ -20,7 +20,6 @@ void main() {
     await tester.pumpWidget(
       MahsabiProApp(
         initialSettings: settings,
-        appDatabase: appDb,
       ),
     );
     await tester.pump();
