@@ -26,11 +26,13 @@ void main() {
       reversalService = InvoiceReversalService(appDatabase: appDb);
 
       productId = await db.insert('products', {
+        'group_id': 1,
         'name': 'صنف مشتريات',
-        'buy_price_minor': 1000,
         'sell_price_minor': 2500,
         'stock_milli': 0,
         'active': 1,
+        'last_cost_minor': 1000,
+        'avg_cost_minor': 1000,
       });
 
       supplierId = await db.insert('suppliers', {
@@ -91,8 +93,7 @@ void main() {
     test('posts cash purchase, updates stock/cost/cash, and balances journal', () async {
       final draft = PurchaseInvoiceInput(
         invoiceNumber: 'P-1001',
-        partyType: 'supplier',
-        partyId: supplierId,
+        supplierId: supplierId,
         discountMinor: 0,
         paidMinor: 6000,
         items: [
@@ -119,12 +120,12 @@ void main() {
 
       final prod = (await db.query(
         'products',
-        columns: ['stock_milli', 'buy_price_minor'],
+        columns: ['stock_milli', 'avg_cost_minor'],
         where: 'id = ?',
         whereArgs: [productId],
       )).first;
       expect(prod['stock_milli'], equals(3000));
-      expect(prod['buy_price_minor'], equals(2000));
+      expect(prod['avg_cost_minor'], equals(2000));
 
       final cashRows = await db.query('cash_transactions');
       expect(cashRows.length, equals(1));
@@ -137,8 +138,7 @@ void main() {
     test('posts credit purchase with discount and balances journal', () async {
       final draft = PurchaseInvoiceInput(
         invoiceNumber: 'P-1002',
-        partyType: 'supplier',
-        partyId: supplierId,
+        supplierId: supplierId,
         discountMinor: 500,
         paidMinor: 1000,
         items: [
@@ -168,8 +168,7 @@ void main() {
       final purchaseId = await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'P-1003',
-          partyType: 'supplier',
-        partyId: supplierId,
+          supplierId: supplierId,
           discountMinor: 0,
           paidMinor: 6000,
           items: [
@@ -217,8 +216,7 @@ void main() {
       final purchaseId = await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'P-1004',
-          partyType: 'supplier',
-        partyId: supplierId,
+          supplierId: supplierId,
           discountMinor: 0,
           paidMinor: 6000,
           items: [

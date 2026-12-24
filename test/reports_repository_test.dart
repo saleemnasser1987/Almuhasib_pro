@@ -32,11 +32,13 @@ void main() {
       reportsRepo = ReportsRepository(appDatabase: appDb);
 
       productId = await db.insert('products', {
+        'group_id': 1,
         'name': 'صنف تقارير',
-        'buy_price_minor': 2000,
         'sell_price_minor': 3500,
         'stock_milli': 0,
         'active': 1,
+        'last_cost_minor': 2000,
+        'avg_cost_minor': 2000,
       });
       supplierId = await db.insert('suppliers', {
         'name': 'مورد تقارير',
@@ -56,8 +58,7 @@ void main() {
       await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'REP-P1',
-          partyType: 'supplier',
-          partyId: supplierId,
+          supplierId: supplierId,
           paidMinor: 10000,
           items: [
             PurchaseItemInput(
@@ -73,8 +74,7 @@ void main() {
       final saleId = await salesRepo.postSale(
         SaleInvoiceInput(
           invoiceNumber: 'REP-S1',
-          partyType: 'customer',
-          partyId: customerId,
+          customerId: customerId,
           paidMinor: 7000,
           items: [
             SaleItemInput(
