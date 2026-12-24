@@ -67,7 +67,6 @@ class Product {
       barcode: _cleanOptionalString(map['barcode']),
       name: name,
       lastCostMinor: lastCost,
-      // لو المتوسط غير موجود، استخدم آخر تكلفة كقيمة أولية فقط
       avgCostMinor: _asInt(map['avg_cost_minor'], lastCost),
       sellPriceMinor: _asInt(map['sell_price_minor'], 0),
       stockMilli: _asInt(map['stock_milli'], 0),
@@ -75,7 +74,6 @@ class Product {
     );
   }
 
-  /// للإدراج فقط. الـ Repository هو اللي يولّد `sku` قبل الاستدعاء.
   Map<String, Object?> toInsertMap() {
     final cleanSku = _cleanOptionalString(sku);
     final cleanBarcode = _cleanOptionalString(barcode);
@@ -93,12 +91,6 @@ class Product {
     };
   }
 
-  /// للتعديل فقط.
-  /// لا يشمل `sku` ولا `group_id` ولا `stock_milli` ولا التكاليف عمداً:
-  /// - `sku` لا يتغير أبداً بعد الإنشاء
-  /// - المجموعة لا تتغير بعد الإنشاء، حتى لا يختل التسلسل
-  /// - المخزون يتعدل فقط عبر `adjustStock`
-  /// - التكاليف تتعدل فقط عبر فاتورة شراء
   Map<String, Object?> toUpdateMap() {
     return {
       'barcode': _cleanOptionalString(barcode),
@@ -136,9 +128,6 @@ class Product {
     );
   }
 
-  /// المساواة بالهوية فقط، مو بالقيم.
-  /// صنفان بنفس `id` يعتبران نفس الصنف حتى لو اختلف السعر.
-  /// لا تستخدم `==` لمقارنة الأسعار أو الكميات.
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -147,8 +136,6 @@ class Product {
 
   @override
   int get hashCode => id?.hashCode ?? identityHashCode(this);
-
-  // ---------- Helpers ----------
 
   static int _asInt(Object? value, int fallback) {
     if (value is int) return value;
