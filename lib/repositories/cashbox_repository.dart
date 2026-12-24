@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
+import '../core/database/chart_of_accounts.dart';
 import '../models/cash_expense.dart';
 
 class CashboxRepository {
@@ -8,7 +9,6 @@ class CashboxRepository {
   CashboxRepository({AppDatabase? database})
       : _db = database ?? AppDatabase.instance;
 
-  /// يحسب رصيد الصندوق الحالي بالوحدات الصغرى (موجب = وارد أعلى من الصادر).
   Future<int> getBalanceMinor() async {
     final db = await _db.database;
     final rows = await db.rawQuery('''
@@ -21,22 +21,41 @@ class CashboxRepository {
     return (rows.first['balance_minor'] as int?) ?? 0;
   }
 
-  Future<List<CashTransactionRecord>> getRecentTransactions({int limit = 100}) async {
+  Future<int> getBalanceByMethod(String paymentMethod) async {
+    final method = paymentMethod == 'bank' ? 'bank' : 'cash';
+    final db = await _db.database;
+    final rows = await db.rawQuery('''
+      SELECT COALESCE(
+        SUM(CASE WHEN direction = 'in' THEN amount_minor ELSE -amount_minor END),
+        0
+      ) AS balance_minor
+      FROM cash_transactions
+      WHERE payment_method = ?
+    ''', [method]);
+    return (rows.first['balance_minor'] as int?) ?? 0;
+  }
+
+  Future<List<CashTransactionRecord>> getRecentTransactions({
+    int limit = 100,
+    String? paymentMethod,
+  }) async {
     final db = await _db.database;
     final rows = await db.query(
       'cash_transactions',
+      where: paymentMethod == null ? null : 'payment_method = ?',
+      whereArgs: paymentMethod == null ? null : [paymentMethod],
       orderBy: 'id DESC',
       limit: limit,
     );
     return rows.map(CashTransactionRecord.fromMap).toList();
   }
 
-  /// يسجل مصروفاً تشغيلياً داخل معاملة واحدة مع قيد محاسبي متوازن.
   Future<int> recordExpense({
     required String category,
     required String title,
     required int amountMinor,
-    String expenseAccountCode = '5100',
+    String paymentMethod = 'cash',
+    String expenseAccountCode = ChartOfAccounts.operatingExpenseCode,
     String expenseAccountName = 'مصروفات تشغيلية',
   }) async {
     final cleanCategory = category.trim();
@@ -47,9 +66,11 @@ class CashboxRepository {
     if (amountMinor <= 0) {
       throw ArgumentError('Expense amount must be greater than zero.');
     }
+    final method = paymentMethod == 'bank' ? 'bank' : 'cash';
 
     return _db.transaction<int>((txn) async {
       final expenseId = await txn.insert('expenses', {
+        'account_code': expenseAccountCode,
         'category': cleanCategory,
         'title': cleanTitle,
         'amount_minor': amountMinor,
@@ -57,17 +78,16 @@ class CashboxRepository {
 
       await txn.insert('cash_transactions', {
         'direction': 'out',
+        'payment_method': method,
         'amount_minor': amountMinor,
         'expense_id': expenseId,
         'description': '$cleanCategory: $cleanTitle',
       });
 
-      final cashAccountId = await _ensureAccount(
-        txn,
-        code: '1010',
-        name: 'الصندوق',
-        type: 'asset',
-      );
+      final accounts = await ChartOfAccounts.ensureDefaults(txn);
+      final assetCode = method == 'bank'
+          ? ChartOfAccounts.bankCode
+          : ChartOfAccounts.cashCode;
       final expenseAccountId = await _ensureAccount(
         txn,
         code: expenseAccountCode,
@@ -92,7 +112,7 @@ class CashboxRepository {
       });
       await txn.insert('journal_lines', {
         'entry_id': entryId,
-        'account_id': cashAccountId,
+        'account_id': accounts[assetCode]!,
         'debit_minor': 0,
         'credit_minor': amountMinor,
       });
@@ -101,12 +121,12 @@ class CashboxRepository {
     });
   }
 
-  /// يسجل حركة صندوق يدوية (إيداع رأس مال/إيراد آخر أو سحب) مع قيد متوازن.
   Future<int> recordManualCash({
     required CashDirection direction,
     required int amountMinor,
     required String description,
-    String offsetAccountCode = '3010',
+    String paymentMethod = 'cash',
+    String offsetAccountCode = ChartOfAccounts.equityCode,
     String offsetAccountName = 'رأس المال / جاري المالك',
     String offsetAccountType = 'equity',
   }) async {
@@ -117,21 +137,22 @@ class CashboxRepository {
     if (amountMinor <= 0) {
       throw ArgumentError('Amount must be greater than zero.');
     }
+    final method = paymentMethod == 'bank' ? 'bank' : 'cash';
 
     return _db.transaction<int>((txn) async {
       final isIn = direction == CashDirection.inFlow;
       final cashTxId = await txn.insert('cash_transactions', {
         'direction': isIn ? 'in' : 'out',
+        'payment_method': method,
         'amount_minor': amountMinor,
         'description': cleanDesc,
       });
 
-      final cashAccountId = await _ensureAccount(
-        txn,
-        code: '1010',
-        name: 'الصندوق',
-        type: 'asset',
-      );
+      final accounts = await ChartOfAccounts.ensureDefaults(txn);
+      final assetCode = method == 'bank'
+          ? ChartOfAccounts.bankCode
+          : ChartOfAccounts.cashCode;
+      final assetAccountId = accounts[assetCode]!;
       final offsetAccountId = await _ensureAccount(
         txn,
         code: offsetAccountCode,
@@ -150,18 +171,177 @@ class CashboxRepository {
 
       await txn.insert('journal_lines', {
         'entry_id': entryId,
-        'account_id': isIn ? cashAccountId : offsetAccountId,
+        'account_id': isIn ? assetAccountId : offsetAccountId,
         'debit_minor': amountMinor,
         'credit_minor': 0,
       });
       await txn.insert('journal_lines', {
         'entry_id': entryId,
-        'account_id': isIn ? offsetAccountId : cashAccountId,
+        'account_id': isIn ? offsetAccountId : assetAccountId,
         'debit_minor': 0,
         'credit_minor': amountMinor,
       });
 
       return cashTxId;
+    });
+  }
+
+  Future<int> recordReceipt({
+    required String partyType,
+    required int partyId,
+    required int amountMinor,
+    String paymentMethod = 'cash',
+    int? saleId,
+    String? description,
+  }) =>
+      _recordVoucher(
+        voucherType: 'receipt',
+        partyType: partyType,
+        partyId: partyId,
+        amountMinor: amountMinor,
+        paymentMethod: paymentMethod,
+        saleId: saleId,
+        description: description,
+      );
+
+  Future<int> recordPayment({
+    required String partyType,
+    required int partyId,
+    required int amountMinor,
+    String paymentMethod = 'cash',
+    int? purchaseId,
+    String? description,
+  }) =>
+      _recordVoucher(
+        voucherType: 'payment',
+        partyType: partyType,
+        partyId: partyId,
+        amountMinor: amountMinor,
+        paymentMethod: paymentMethod,
+        purchaseId: purchaseId,
+        description: description,
+      );
+
+  Future<int> _recordVoucher({
+    required String voucherType,
+    required String partyType,
+    required int partyId,
+    required int amountMinor,
+    required String paymentMethod,
+    int? saleId,
+    int? purchaseId,
+    String? description,
+  }) async {
+    if (amountMinor <= 0) {
+      throw ArgumentError('مبلغ السند يجب أن يكون أكبر من صفر');
+    }
+    final method = paymentMethod == 'bank' ? 'bank' : 'cash';
+    final isReceipt = voucherType == 'receipt';
+
+    return _db.transaction<int>((txn) async {
+      if (saleId != null) {
+        final rows = await txn.query(
+          'sales',
+          columns: ['total_minor', 'paid_minor', 'status'],
+          where: 'id = ?',
+          whereArgs: [saleId],
+          limit: 1,
+        );
+        if (rows.isEmpty) throw StateError('الفاتورة غير موجودة: $saleId');
+        final total = (rows.first['total_minor'] as int?) ?? 0;
+        final paid = (rows.first['paid_minor'] as int?) ?? 0;
+        if (paid + amountMinor > total) {
+          throw StateError('مبلغ السند يتجاوز المتبقي على الفاتورة');
+        }
+        await txn.update(
+          'sales',
+          {'paid_minor': paid + amountMinor},
+          where: 'id = ?',
+          whereArgs: [saleId],
+        );
+      }
+
+      if (purchaseId != null) {
+        final rows = await txn.query(
+          'purchases',
+          columns: ['total_minor', 'paid_minor', 'status'],
+          where: 'id = ?',
+          whereArgs: [purchaseId],
+          limit: 1,
+        );
+        if (rows.isEmpty) throw StateError('الفاتورة غير موجودة: $purchaseId');
+        final total = (rows.first['total_minor'] as int?) ?? 0;
+        final paid = (rows.first['paid_minor'] as int?) ?? 0;
+        if (paid + amountMinor > total) {
+          throw StateError('مبلغ السند يتجاوز المتبقي على الفاتورة');
+        }
+        await txn.update(
+          'purchases',
+          {'paid_minor': paid + amountMinor},
+          where: 'id = ?',
+          whereArgs: [purchaseId],
+        );
+      }
+
+      final seqRows = await txn.rawQuery(
+        'SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM vouchers',
+      );
+      final nextId = (seqRows.first['next_id'] as int?) ?? 1;
+      final prefix = isReceipt ? 'RCV' : 'PAY';
+      final voucherNumber = '$prefix-${nextId.toString().padLeft(6, '0')}';
+
+      final voucherId = await txn.insert('vouchers', {
+        'voucher_number': voucherNumber,
+        'voucher_type': voucherType,
+        'party_type': partyType,
+        'party_id': partyId,
+        'sale_id': saleId,
+        'purchase_id': purchaseId,
+        'payment_method': method,
+        'amount_minor': amountMinor,
+        'description': description?.trim(),
+      });
+
+      await txn.insert('cash_transactions', {
+        'direction': isReceipt ? 'in' : 'out',
+        'payment_method': method,
+        'amount_minor': amountMinor,
+        'sale_id': saleId,
+        'purchase_id': purchaseId,
+        'description': description?.trim() ?? 'سند $voucherNumber',
+      });
+
+      final accounts = await ChartOfAccounts.ensureDefaults(txn);
+      final assetCode = method == 'bank'
+          ? ChartOfAccounts.bankCode
+          : ChartOfAccounts.cashCode;
+      final partyAccountCode = isReceipt
+          ? ChartOfAccounts.accountsReceivableCode
+          : ChartOfAccounts.accountsPayableCode;
+
+      final entryId = await txn.insert('journal_entries', {
+        'reference': 'VCH-$voucherId',
+        'description': 'قيد سند $voucherNumber',
+      });
+
+      await txn.insert('journal_lines', {
+        'entry_id': entryId,
+        'account_id': accounts[isReceipt ? assetCode : partyAccountCode]!,
+        'party_type': isReceipt ? null : partyType,
+        'party_id': isReceipt ? null : partyId,
+        'debit_minor': amountMinor,
+        'credit_minor': 0,
+      });
+      await txn.insert('journal_lines', {
+        'entry_id': entryId,
+        'account_id': accounts[isReceipt ? partyAccountCode : assetCode]!,
+        'party_type': isReceipt ? partyType : null,
+        'party_id': isReceipt ? partyId : null,
+        'debit_minor': 0,
+        'credit_minor': amountMinor,
+      });
+
+      return voucherId;
     });
   }
 
