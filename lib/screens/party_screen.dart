@@ -216,7 +216,7 @@ class _PartyScreenState extends State<PartyScreen> {
         backgroundColor: AppTheme.cardDark,
         title: const Text('تأكيد الحذف'),
         content: Text(
-          'هل أنت متأكد من حذف "${record.name}"؟
+          'هل أنت متأكد من حذف "${record.name}"؟'
 '
           'الرصيد الحالي: ${AppFormatters.formatMoneyMinor(balanceMinor)}',
         ),

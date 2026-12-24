@@ -4,9 +4,7 @@ import '../core/database/app_database.dart';
 import '../models/product.dart';
 import '../repositories/products_repository.dart';
 import '../repositories/purchases_repository.dart';
-import '../repositories/settings_repository.dart';
 import '../theme/app_theme.dart';
-import '../utils/formatters.dart';
 
 class PurchaseInvoiceScreen extends StatefulWidget {
   const PurchaseInvoiceScreen({super.key});
@@ -61,7 +59,6 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   }
 
   Future<void> _load() async {
-    final settings = SettingsRepository.instance.notifier.value;
     final db = await AppDatabase.instance.database;
     final products = await _productsRepo.getAll(includeInactive: false);
     final suppliers = await _safeQueryAccounts(db, 'suppliers');
@@ -69,7 +66,6 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     final employees = await _safeQueryAccounts(db, 'employees');
     final countRows = await db.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM purchases');
     final nextId = (countRows.first['next_id'] as int?) ?? 1;
-    final baseNum = int.tryParse(settings.nextPurchaseNumber) ?? 5000;
 
     if (!mounted) return;
     setState(() {
@@ -77,7 +73,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       _suppliers = suppliers;
       _customers = customers;
       _employees = employees;
-      _invoiceNumber = '${settings.purchasePrefix}${baseNum + nextId}';
+      _invoiceNumber = 'PUR-${5000 + nextId}';
     });
   }
 
@@ -96,34 +92,30 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   int get _subTotalMinor => _items.fold<int>(0, (sum, e) => sum + e.lineTotalMinor);
 
   int get _discountMinor {
-    final rawText = _discountCtrl.text.trim();
-    if (rawText.isEmpty) return 0;
-    try {
-      final minor = AppFormatters.parseMoneyToMinor(rawText);
-      return minor <= 0 ? 0 : minor.clamp(0, _subTotalMinor);
-    } on FormatException {
-      return 0;
-    }
+    final raw = double.tryParse(_discountCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    if (raw <= 0) return 0;
+    return (raw * 100).round().clamp(0, _subTotalMinor);
   }
 
   int get _totalMinor => (_subTotalMinor - _discountMinor).clamp(0, 1 << 50);
 
   int get _paidMinor {
     if (!_paidTouched) return _paymentMethod == 'credit' ? 0 : _totalMinor;
-    final rawText = _paidCtrl.text.trim();
-    if (rawText.isEmpty) return 0;
-    try {
-      return AppFormatters.parseMoneyToMinor(rawText).clamp(0, _totalMinor);
-    } on FormatException {
-      return 0;
-    }
+    final raw = double.tryParse(_paidCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    return (raw * 100).round().clamp(0, _totalMinor);
+  }
+
+  String _fmtMinor(int minor) => (minor / 100).toStringAsFixed(2);
+  String _fmtMilli(int milli) {
+    final qty = milli / 1000;
+    return qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toStringAsFixed(3);
   }
 
   void _syncDefaultPaid() {
     if (_paymentMethod == 'credit') {
       if (!_paidTouched) _paidCtrl.text = '0.00';
     } else if (!_paidTouched) {
-      _paidCtrl.text = AppFormatters.formatMoneyMinor(_totalMinor, showSymbol: false);
+      _paidCtrl.text = _fmtMinor(_totalMinor);
     }
   }
 
@@ -144,7 +136,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             productId: product.id!,
             description: product.name,
             qtyMilli: qtyMilli,
-            unitCostMinor: product.buyPriceMinor,
+            unitCostMinor: product.costMinor,
           ),
         );
       }
@@ -154,8 +146,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
 
   Future<void> _editItemDialog(int index) async {
     final current = _items[index];
-    final qtyCtrl = TextEditingController(text: AppFormatters.formatQtyMilli(current.qtyMilli));
-    final costCtrl = TextEditingController(text: AppFormatters.formatMoneyMinor(current.unitCostMinor, showSymbol: false));
+    final qtyCtrl = TextEditingController(text: _fmtMilli(current.qtyMilli));
+    final costCtrl = TextEditingController(text: _fmtMinor(current.unitCostMinor));
 
     final ok = await showDialog<bool>(
       context: context,
@@ -187,24 +179,16 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       ),
     );
 
-    final qtyText = qtyCtrl.text;
-    final costText = costCtrl.text;
+    final qtyVal = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final costVal = double.tryParse(costCtrl.text.trim().replaceAll(',', '.')) ?? 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       qtyCtrl.dispose();
       costCtrl.dispose();
     });
 
     if (ok != true || !mounted) return;
-    final int qtyMilli;
-    final int costMinor;
-    try {
-      qtyMilli = AppFormatters.parseQtyToMilli(qtyText);
-      costMinor = AppFormatters.parseMoneyToMinor(costText);
-    } on FormatException {
-      _showSnack('أدخل كمية أكبر من صفر وتكلفة صحيحة.');
-      return;
-    }
-
+    final qtyMilli = (qtyVal * 1000).round();
+    final costMinor = (costVal * 100).round();
     if (qtyMilli <= 0 || costMinor < 0) {
       _showSnack('أدخل كمية أكبر من صفر وتكلفة صحيحة.');
       return;
@@ -238,10 +222,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             final p = _products[i];
             return ListTile(
               title: Text(p.name),
-              subtitle: Text(
-                'تكلفة حالية: ${AppFormatters.formatMoneyMinor(p.buyPriceMinor, showSymbol: false)} | '
-                'رصيد: ${AppFormatters.formatQtyMilli(p.stockMilli)}',
-              ),
+              subtitle: Text('تكلفة حالية: ${_fmtMinor(p.costMinor)} | رصيد: ${_fmtMilli(p.stockMilli)}'),
               onTap: () {
                 Navigator.pop(ctx);
                 _addProduct(p, 1000);
@@ -269,7 +250,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       final purchaseId = await _purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: _invoiceNumber,
-          supplierId: _accountType == 'supplier' ? _selectedAccountId : null,
+          
           partyType: _accountType,
           partyId: _selectedAccountId,
           paymentMethod: _paymentMethod,
@@ -315,7 +296,6 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final symbol = SettingsRepository.instance.notifier.value.currencySymbol;
     final accounts = _activeAccountList;
     return Scaffold(
       appBar: AppBar(title: Text('فاتورة مشتريات — $_invoiceNumber')),
@@ -342,7 +322,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                           _paidCtrl.text = '0.00';
                         } else {
                           _paidTouched = false;
-                          _paidCtrl.text = AppFormatters.formatMoneyMinor(_totalMinor, showSymbol: false);
+                          _paidCtrl.text = _fmtMinor(_totalMinor);
                         }
                       });
                     },
@@ -422,10 +402,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                       final item = _items[i];
                       return ListTile(
                         title: Text(item.description),
-                        subtitle: Text(
-                          'كمية: ${AppFormatters.formatQtyMilli(item.qtyMilli)} × '
-                          '${AppFormatters.formatMoneyMinor(item.unitCostMinor, showSymbol: false)}',
-                        ),
+                        subtitle: Text('كمية: ${_fmtMilli(item.qtyMilli)} × ${_fmtMinor(item.unitCostMinor)}'),
                         onTap: () => _editItemDialog(i),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -465,7 +442,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                                 });
                               },
                             ),
-                            Text(AppFormatters.formatMoneyMinor(item.lineTotalMinor, showSymbol: false)),
+                            Text(_fmtMinor(item.lineTotalMinor)),
                             IconButton(
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () {
@@ -503,9 +480,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                         controller: _paidCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(color: Colors.black87),
-                        decoration: _bottomFieldDecoration(
-                          'المدفوع (${AppFormatters.formatMoneyMinor(_paidMinor, showSymbol: false)})',
-                        ),
+                        decoration: _bottomFieldDecoration('المدفوع (${_fmtMinor(_paidMinor)})'),
                         onChanged: (_) {
                           _paidTouched = true;
                           setState(() {});
@@ -518,14 +493,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'الإجمالي: ${AppFormatters.formatMoneyMinor(_totalMinor, symbol: symbol)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                    FilledButton(
-                      onPressed: _submitting ? null : _postPurchase,
-                      child: Text(_submitting ? 'جاري الاعتماد...' : 'اعتماد الفاتورة'),
-                    ),
+                    Text('الإجمالي: ${_fmtMinor(_totalMinor)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    FilledButton(onPressed: _submitting ? null : _postPurchase, child: Text(_submitting ? 'جاري الاعتماد...' : 'اعتماد الفاتورة')),
                   ],
                 ),
               ],
