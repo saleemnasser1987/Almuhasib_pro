@@ -122,7 +122,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             return ListTile(
                               title: Text(p.name),
                               subtitle: Text(
-                                'رصيد: ${_formatMilli(p.stockMilli)} | بيع: ${_formatMinor(p.sellPriceMinor)} | شراء: ${_formatMinor(p.buyPriceMinor)}',
+                                'رصيد: ${_formatMilli(p.stockMilli)} | بيع: ${_formatMinor(p.sellPriceMinor)} | شراء: ${_formatMinor(p.avgCostMinor)}',
                               ),
                               trailing: Switch(
                                 value: p.isActive,

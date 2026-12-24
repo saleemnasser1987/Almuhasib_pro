@@ -136,7 +136,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             productId: product.id!,
             description: product.name,
             qtyMilli: qtyMilli,
-            unitCostMinor: product.buyPriceMinor,
+            unitCostMinor: product.avgCostMinor,
           ),
         );
       }
@@ -222,7 +222,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             final p = _products[i];
             return ListTile(
               title: Text(p.name),
-              subtitle: Text('تكلفة حالية: ${_fmtMinor(p.buyPriceMinor)} | رصيد: ${_fmtMilli(p.stockMilli)}'),
+              subtitle: Text('تكلفة حالية: ${_fmtMinor(p.avgCostMinor)} | رصيد: ${_fmtMilli(p.stockMilli)}'),
               onTap: () {
                 Navigator.pop(ctx);
                 _addProduct(p, 1000);
