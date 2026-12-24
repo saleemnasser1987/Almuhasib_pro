@@ -15,10 +15,7 @@ dependencies:
   # قاعدة البيانات المحلية (SQLite)
   sqflite: ^2.4.2
   path: ^1.9.1
-  # الحزم الأساسية الظاهرة في التطبيق
-  flex_color_picker: ^3.6.0
-  fl_country_code_picker: ^0.1.9+1
-  wakelock_plus: ^1.2.8
+  # الإعدادات والتنسيق
   shared_preferences: ^2.3.2
   intl: ^0.20.3
   # الطباعة والـ PDF
@@ -48,4 +45,3 @@ flutter:
         - asset: assets/fonts/Cairo-Regular.ttf
         - asset: assets/fonts/Cairo-Bold.ttf
           weight: 700
-          
