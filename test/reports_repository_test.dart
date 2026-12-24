@@ -22,6 +22,7 @@ void main() {
     late int productId;
     late int supplierId;
     late int customerId;
+    late int groupId;
 
     setUp(() async {
       appDb = await AppDatabase.openInMemoryForTesting();
@@ -31,8 +32,17 @@ void main() {
       reversalService = InvoiceReversalService(appDatabase: appDb);
       reportsRepo = ReportsRepository(appDatabase: appDb);
 
+      // ✅ الإصلاح: أنشئ المجموعة أولاً، لأن الصنف لا يقبل بدونها
+      groupId = await db.insert('product_groups', {
+        'code': '001',
+        'name': 'عام',
+        'next_item_seq': 0,
+        'active': 1,
+      });
+
       productId = await db.insert('products', {
-        'group_id': 1,
+        'group_id': groupId, // ✅ كان 1 ثابتاً، صار الرقم الراجع من المجموعة
+        'sku': '001-0001',
         'name': 'صنف تقارير',
         'sell_price_minor': 3500,
         'stock_milli': 0,
