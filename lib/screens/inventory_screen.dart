@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/product.dart';
 import '../repositories/products_repository.dart';
+import '../utils/formatters.dart';
 import 'add_product_screen.dart';
 
 class InventoryScreen extends StatefulWidget {
@@ -16,6 +17,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   bool _includeInactive = false;
   bool _loading = true;
+  String? _error;
   List<Product> _items = const [];
 
   @override
@@ -31,7 +33,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final rows = await _repo.getAll(
         includeInactive: _includeInactive,
@@ -39,6 +44,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
       );
       if (!mounted) return;
       setState(() => _items = rows);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -55,14 +63,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   Future<void> _toggleActive(Product product) async {
     if (product.id == null) return;
-    await _repo.setActive(product.id!, !product.isActive);
-    await _load();
-  }
-
-  String _formatMinor(int minor) => (minor / 100).toStringAsFixed(2);
-  String _formatMilli(int milli) {
-    final qty = milli / 1000;
-    return qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toStringAsFixed(3);
+    try {
+      await _repo.setActive(product.id!, !product.isActive);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تحديث حالة الصنف: $e')),
+      );
+    }
   }
 
   @override
@@ -110,28 +119,32 @@ class _InventoryScreenState extends State<InventoryScreen> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : _items.isEmpty
-                    ? const Center(child: Text('لا توجد أصناف مطابقة'))
-                    : RefreshIndicator(
-                        onRefresh: _load,
-                        child: ListView.separated(
-                          itemCount: _items.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (_, i) {
-                            final p = _items[i];
-                            return ListTile(
-                              title: Text(p.name),
-                              subtitle: Text(
-                                'رصيد: ${_formatMilli(p.stockMilli)} | بيع: ${_formatMinor(p.sellPriceMinor)} | شراء: ${_formatMinor(p.buyPriceMinor)}',
-                              ),
-                              trailing: Switch(
-                                value: p.isActive,
-                                onChanged: (_) => _toggleActive(p),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+                : _error != null
+                    ? Center(child: Text(_error!))
+                    : _items.isEmpty
+                        ? const Center(child: Text('لا توجد أصناف مطابقة'))
+                        : RefreshIndicator(
+                            onRefresh: _load,
+                            child: ListView.separated(
+                              itemCount: _items.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1),
+                              itemBuilder: (_, i) {
+                                final p = _items[i];
+                                return ListTile(
+                                  title: Text(p.name),
+                                  subtitle: Text(
+                                    'رصيد: ${AppFormatters.formatQtyMilli(p.stockMilli)} | '
+                                    'بيع: ${AppFormatters.formatMoneyMinor(p.sellPriceMinor, showSymbol: false)} | '
+                                    'شراء: ${AppFormatters.formatMoneyMinor(p.buyPriceMinor, showSymbol: false)}',
+                                  ),
+                                  trailing: Switch(
+                                    value: p.isActive,
+                                    onChanged: (_) => _toggleActive(p),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
           ),
         ],
       ),

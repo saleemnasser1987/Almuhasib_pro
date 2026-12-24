@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/cash_expense.dart';
 import '../repositories/cashbox_repository.dart';
 import '../theme/app_theme.dart';
+import '../utils/formatters.dart';
 
 class CashboxScreen extends StatefulWidget {
   const CashboxScreen({super.key});
@@ -15,6 +16,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
 
   int _balanceMinor = 0;
   bool _loading = true;
+  String? _error;
   List<CashTransactionRecord> _transactions = const [];
 
   @override
@@ -24,7 +26,10 @@ class _CashboxScreenState extends State<CashboxScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final balance = await _repo.getBalanceMinor();
       final txs = await _repo.getRecentTransactions(limit: 100);
@@ -33,12 +38,13 @@ class _CashboxScreenState extends State<CashboxScreen> {
         _balanceMinor = balance;
         _transactions = txs;
       });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
-
-  String _fmtMinor(int minor) => (minor / 100).toStringAsFixed(2);
 
   Future<void> _openManualDialog(CashDirection direction) async {
     final amountCtrl = TextEditingController();
@@ -72,11 +78,20 @@ class _CashboxScreenState extends State<CashboxScreen> {
           ),
           FilledButton(
             onPressed: () async {
-              final raw = double.tryParse(amountCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-              final amountMinor = (raw * 100).round();
+              final int amountMinor;
+              try {
+                amountMinor = AppFormatters.parseMoneyToMinor(amountCtrl.text);
+              } on FormatException {
+                if (!ctx.mounted) return;
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('أدخل مبلغاً صحيحاً وبياناً للحركة.')),
+                );
+                return;
+              }
               final desc = descCtrl.text.trim();
 
               if (amountMinor <= 0 || desc.isEmpty) {
+                if (!ctx.mounted) return;
                 ScaffoldMessenger.of(ctx).showSnackBar(
                   const SnackBar(content: Text('أدخل مبلغاً صحيحاً وبياناً للحركة.')),
                 );
@@ -84,18 +99,26 @@ class _CashboxScreenState extends State<CashboxScreen> {
               }
 
               if (!isIn && amountMinor > _balanceMinor) {
+                if (!ctx.mounted) return;
                 ScaffoldMessenger.of(ctx).showSnackBar(
                   const SnackBar(content: Text('رصيد الصندوق غير كافٍ للسحب.')),
                 );
                 return;
               }
 
-              await _repo.recordManualCash(
-                direction: direction,
-                amountMinor: amountMinor,
-                description: desc,
-              );
-              if (ctx.mounted) Navigator.pop(ctx, true);
+              try {
+                await _repo.recordManualCash(
+                  direction: direction,
+                  amountMinor: amountMinor,
+                  description: desc,
+                );
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              } catch (e) {
+                if (!ctx.mounted) return;
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text('تعذر تسجيل الحركة: $e')),
+                );
+              }
             },
             child: const Text('حفظ'),
           ),
@@ -103,8 +126,10 @@ class _CashboxScreenState extends State<CashboxScreen> {
       ),
     );
 
-    amountCtrl.dispose();
-    descCtrl.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      amountCtrl.dispose();
+      descCtrl.dispose();
+    });
 
     if (saved == true) {
       await _load();
@@ -131,7 +156,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
                 const Text('الرصيد الحالي'),
                 const SizedBox(height: 6),
                 Text(
-                  _fmtMinor(_balanceMinor),
+                  AppFormatters.formatMoneyMinor(_balanceMinor),
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 12),
@@ -160,30 +185,32 @@ class _CashboxScreenState extends State<CashboxScreen> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : _transactions.isEmpty
-                    ? const Center(child: Text('لا توجد حركات مسجلة'))
-                    : RefreshIndicator(
-                        onRefresh: _load,
-                        child: ListView.separated(
-                          itemCount: _transactions.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (_, i) {
-                            final tx = _transactions[i];
-                            final isIn = tx.direction == CashDirection.inFlow;
-                            return ListTile(
-                              leading: Icon(
-                                isIn ? Icons.south_west : Icons.north_east,
-                                color: isIn ? Colors.green : Colors.redAccent,
-                              ),
-                              title: Text(tx.description ?? 'حركة صندوق #${tx.id}'),
-                              subtitle: Text(tx.createdAt),
-                              trailing: Text(
-                                '${isIn ? '+' : '-'}${_fmtMinor(tx.amountMinor)}',
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+                : _error != null
+                    ? Center(child: Text(_error!))
+                    : _transactions.isEmpty
+                        ? const Center(child: Text('لا توجد حركات مسجلة'))
+                        : RefreshIndicator(
+                            onRefresh: _load,
+                            child: ListView.separated(
+                              itemCount: _transactions.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1),
+                              itemBuilder: (_, i) {
+                                final tx = _transactions[i];
+                                final isIn = tx.direction == CashDirection.inFlow;
+                                return ListTile(
+                                  leading: Icon(
+                                    isIn ? Icons.south_west : Icons.north_east,
+                                    color: isIn ? Colors.green : Colors.redAccent,
+                                  ),
+                                  title: Text(tx.description ?? 'حركة صندوق #${tx.id}'),
+                                  subtitle: Text(tx.createdAt),
+                                  trailing: Text(
+                                    '${isIn ? '+' : '-'}${AppFormatters.formatMoneyMinor(tx.amountMinor, showSymbol: false)}',
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
           ),
         ],
       ),

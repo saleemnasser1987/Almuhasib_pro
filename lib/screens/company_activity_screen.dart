@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../repositories/reports_repository.dart';
+import '../repositories/settings_repository.dart';
+import '../utils/formatters.dart';
 
 class CompanyActivityScreen extends StatefulWidget {
   const CompanyActivityScreen({super.key});
@@ -12,6 +14,7 @@ class _CompanyActivityScreenState extends State<CompanyActivityScreen> {
   final _repo = ReportsRepository();
   CompanySummaryReport? _summary;
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -20,36 +23,54 @@ class _CompanyActivityScreenState extends State<CompanyActivityScreen> {
   }
 
   Future<void> _load() async {
-    final s = await _repo.getCompanySummary();
-    if (!mounted) return;
     setState(() {
-      _summary = s;
-      _loading = false;
+      _loading = true;
+      _error = null;
     });
+    try {
+      final s = await _repo.getCompanySummary();
+      if (!mounted) return;
+      setState(() {
+        _summary = s;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
   }
-
-  String _money(int minor) => (minor / 100.0).toStringAsFixed(2);
 
   @override
   Widget build(BuildContext context) {
+    final symbol = SettingsRepository.instance.notifier.value.currencySymbol;
     final s = _summary;
     final netProfit = s == null ? 0 : (s.totalSales - s.totalPurchases - s.totalExpenses);
     return Scaffold(
       appBar: AppBar(title: const Text('نشاط الشركة')),
-      body: _loading || s == null
+      body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _row('إجمالي المبيعات', _money(s.totalSales)),
-                _row('إجمالي المشتريات', _money(s.totalPurchases)),
-                _row('إجمالي المصروفات', _money(s.totalExpenses)),
-                _row('رصيد الصندوق', _money(s.cashBalance)),
-                _row('ذمم العملاء (مدين)', _money(s.totalReceivable)),
-                _row('ذمم الموردين (دائن)', _money(s.totalPayable)),
-                _row('صافي الربح التقديري', _money(netProfit)),
-              ],
-            ),
+          : _error != null
+              ? Center(child: Text(_error!))
+              : s == null
+                  ? const Center(child: Text('لا توجد بيانات'))
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          _row('إجمالي المبيعات', AppFormatters.formatMoneyMinor(s.totalSales, symbol: symbol)),
+                          _row('إجمالي المشتريات', AppFormatters.formatMoneyMinor(s.totalPurchases, symbol: symbol)),
+                          _row('إجمالي المصروفات', AppFormatters.formatMoneyMinor(s.totalExpenses, symbol: symbol)),
+                          _row('رصيد الصندوق', AppFormatters.formatMoneyMinor(s.cashBalance, symbol: symbol)),
+                          _row('ذمم العملاء (مدين)', AppFormatters.formatMoneyMinor(s.totalReceivable, symbol: symbol)),
+                          _row('ذمم الموردين (دائن)', AppFormatters.formatMoneyMinor(s.totalPayable, symbol: symbol)),
+                          _row('صافي الربح التقديري', AppFormatters.formatMoneyMinor(netProfit, symbol: symbol)),
+                        ],
+                      ),
+                    ),
     );
   }
 

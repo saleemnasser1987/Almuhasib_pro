@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/product.dart';
 import '../repositories/products_repository.dart';
 import '../theme/app_theme.dart';
+import '../utils/formatters.dart';
 
 class AddProductScreen extends StatefulWidget {
   const AddProductScreen({super.key});
@@ -35,24 +36,48 @@ class _AddProductScreenState extends State<AddProductScreen> {
     super.dispose();
   }
 
-  int _parseMinor(String input) {
-    final normalized = input.trim().replaceAll(',', '.');
-    final value = double.tryParse(normalized) ?? 0;
-    return (value * 100).round();
+  String? _validateNonNegativeMoney(String? v) {
+    if (v == null || v.trim().isEmpty) return null;
+    try {
+      final minor = AppFormatters.parseMoneyToMinor(v);
+      if (minor < 0) return 'لا يُسمح بالقيم السالبة';
+      return null;
+    } on FormatException {
+      return 'صيغة المبلغ غير صالحة';
+    }
   }
 
-  int _parseMilli(String input) {
-    final normalized = input.trim().replaceAll(',', '.');
-    final value = double.tryParse(normalized) ?? 0;
-    return (value * 1000).round();
+  String? _validateNonNegativeQty(String? v) {
+    if (v == null || v.trim().isEmpty) return null;
+    try {
+      final milli = AppFormatters.parseQtyToMilli(v);
+      if (milli < 0) return 'لا يُسمح بالقيم السالبة';
+      return null;
+    } on FormatException {
+      return 'صيغة الكمية غير صالحة';
+    }
   }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() || _saving) return;
 
-    final buyMinor = _parseMinor(_buyPriceCtrl.text);
-    final sellMinor = _parseMinor(_sellPriceCtrl.text);
-    final stockMilli = _parseMilli(_openingStockCtrl.text);
+    final int buyMinor;
+    final int sellMinor;
+    final int stockMilli;
+    try {
+      buyMinor = _buyPriceCtrl.text.trim().isEmpty
+          ? 0
+          : AppFormatters.parseMoneyToMinor(_buyPriceCtrl.text);
+      sellMinor = _sellPriceCtrl.text.trim().isEmpty
+          ? 0
+          : AppFormatters.parseMoneyToMinor(_sellPriceCtrl.text);
+      stockMilli = _openingStockCtrl.text.trim().isEmpty
+          ? 0
+          : AppFormatters.parseQtyToMilli(_openingStockCtrl.text);
+    } on FormatException catch (e) {
+      _showSnack(e.message);
+      return;
+    }
 
     if (buyMinor < 0 || sellMinor < 0 || stockMilli < 0) {
       _showSnack('لا يُسمح بالقيم السالبة للأسعار أو الرصيد الافتتاحي.');
@@ -150,6 +175,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(color: Colors.black87),
               decoration: _fieldDecoration('سعر الشراء', hint: '0.00'),
+              validator: _validateNonNegativeMoney,
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -157,6 +183,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(color: Colors.black87),
               decoration: _fieldDecoration('سعر البيع', hint: '0.00'),
+              validator: _validateNonNegativeMoney,
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -164,6 +191,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(color: Colors.black87),
               decoration: _fieldDecoration('الرصيد الافتتاحي', hint: '0'),
+              validator: _validateNonNegativeQty,
             ),
             const SizedBox(height: 24),
             SizedBox(

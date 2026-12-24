@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../repositories/settings_repository.dart';
 import '../theme/app_theme.dart';
 import 'sales_invoice_screen.dart';
 import 'purchase_invoice_screen.dart';
@@ -30,7 +31,14 @@ class HomeScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('AlmuhasibPro ')),
+      appBar: AppBar(
+        title: ValueListenableBuilder<AppSettings>(
+          valueListenable: SettingsRepository.instance.notifier,
+          builder: (_, settings, __) => Text(
+            settings.appLabel.trim().isEmpty ? AppTheme.appName : settings.appLabel,
+          ),
+        ),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(14),
         child: GridView.builder(
