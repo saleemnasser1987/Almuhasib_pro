@@ -26,7 +26,7 @@ void main() {
       salesRepo = SalesRepository(appDatabase: appDb);
       reversalService = InvoiceReversalService(appDatabase: appDb);
 
-      // ✅ الإصلاح: أنشئ المجموعة أولاً، لأن الصنف لا يقبل بدونها
+      // ✅ إصلاح 1: أنشئ المجموعة أولاً
       groupId = await db.insert('product_groups', {
         'code': '001',
         'name': 'عام',
@@ -35,7 +35,7 @@ void main() {
       });
 
       productId = await db.insert('products', {
-        'group_id': groupId, // ✅ كان 1 ثابتاً، صار الرقم الراجع من المجموعة
+        'group_id': groupId, // ✅ كان 1 ثابتاً
         'sku': '001-0001',
         'name': 'صنف اختبار',
         'sell_price_minor': 3500,
@@ -104,6 +104,7 @@ void main() {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1001',
         partyId: customerId, partyType: 'customer',
+        paymentMethod: 'cash',
         discountMinor: 0,
         paidMinor: 7000,
         items: [
@@ -146,6 +147,7 @@ void main() {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1002',
         partyId: customerId, partyType: 'customer',
+        paymentMethod: 'credit', // ✅ إصلاح 2: الفاتورة آجلة، مو نقدية
         discountMinor: 500,
         paidMinor: 2000,
         items: [
@@ -175,6 +177,7 @@ void main() {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1003',
         partyId: customerId, partyType: 'customer',
+        paymentMethod: 'credit', // ✅ إصلاح 3: عشان يوصل لفحص المخزون، مو يوقف في validate
         discountMinor: 0,
         paidMinor: 0,
         items: [
@@ -203,6 +206,7 @@ void main() {
         SaleInvoiceInput(
           invoiceNumber: 'S-1004',
           partyId: customerId, partyType: 'customer',
+          paymentMethod: 'cash',
           discountMinor: 0,
           paidMinor: 7000,
           items: [
