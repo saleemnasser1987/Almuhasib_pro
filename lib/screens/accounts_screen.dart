@@ -27,8 +27,9 @@ class _AccountsScreenState extends State<AccountsScreen>
         appBar: AppBar(
           title: const Text('إدارة الحسابات'),
           centerTitle: true,
-          bottom: const TabBar(
-            tabs: [
+          bottom: TabBar(
+            controller: _tab,
+            tabs: const [
               Tab(icon: Icon(Icons.account_balance), text: 'الحسابات'),
               Tab(icon: Icon(Icons.receipt_long), text: 'السندات'),
               Tab(icon: Icon(Icons.bar_chart), text: 'التقارير'),
@@ -151,7 +152,8 @@ class _AccountsTabState extends State<_AccountsTab> {
                       itemBuilder: (_, i) {
                         final a = _filtered[i];
                         final balance = (a['balance_minor'] as int? ?? 0);
-                        final isExpense = (a['account_type'] as String?) == 'expense';
+                        final type = (a['account_type'] as String?) ?? 'asset';
+                        final isExpense = type == 'expense';
                         return Card(
                           child: ListTile(
                             leading: CircleAvatar(
@@ -166,7 +168,7 @@ class _AccountsTabState extends State<_AccountsTab> {
                               style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                             subtitle: Text(
-                              'الرمز: ${a['code'] ?? ''}  •  النوع: ${_typeLabel((a['account_type'] as String?) ?? '')}\n'
+                              'الرمز: ${(a['code'] as String?) ?? ''}  •  النوع: ${_typeLabel(type)}\n'
                               'الرصيد: ${(balance / 100).toStringAsFixed(2)} ر.ي',
                             ),
                             isThreeLine: true,
@@ -413,11 +415,11 @@ class _VouchersTabState extends State<_VouchersTab> {
                               ),
                             ),
                             title: Text(
-                              '${v['voucher_number']}  •  ${v['party_name'] ?? 'بدون طرف'}',
+                              '${(v['voucher_number'] as String?) ?? ''}  •  ${(v['party_name'] as String?) ?? 'بدون طرف'}',
                               style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                             subtitle: Text(
-                              '${v['description'] ?? ''}\n${v['account_name'] ?? 'بدون بنك / صندوق'}  •  ${v['created_at'] ?? ''}',
+                              '${(v['description'] as String?) ?? ''}\n${(v['account_name'] as String?) ?? 'بدون بنك / صندوق'}  •  ${(v['created_at'] as String?) ?? ''}',
                             ),
                             isThreeLine: true,
                             trailing: Text(
@@ -607,6 +609,11 @@ class _VoucherDialogState extends State<_VoucherDialog> {
   @override
   Widget build(BuildContext context) {
     final isReceipt = widget.voucherType == 'receipt';
+    final partyIds = _parties.map((p) => p.id).whereType<int>().toSet();
+    final safePartyId = partyIds.contains(_partyId) ? _partyId : null;
+    final accountIds = _accounts.map((a) => a['id']).whereType<int>().toSet();
+    final safeAccountId = accountIds.contains(_accountId) ? _accountId : null;
+
     return AlertDialog(
       title: Text(isReceipt ? 'سند قبض جديد' : 'سند صرف جديد'),
       content: SingleChildScrollView(
@@ -628,24 +635,26 @@ class _VoucherDialogState extends State<_VoucherDialog> {
               },
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<int>(
-              initialValue: _partyId,
+            DropdownButtonFormField<int?>(
+              initialValue: safePartyId,
               decoration: const InputDecoration(labelText: 'الطرف'),
               items: _parties
-                  .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+                  .where((p) => p.id != null)
+                  .map((p) => DropdownMenuItem<int?>(value: p.id, child: Text(p.name)))
                   .toList(),
               onChanged: (v) => setState(() => _partyId = v),
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<int>(
-              initialValue: _accountId,
+            DropdownButtonFormField<int?>(
+              initialValue: safeAccountId,
               decoration: const InputDecoration(
                 labelText: 'البنك / الصندوق * إجباري',
                 hintText: 'اختر من أين استلمت / صرفت',
               ),
               items: _accounts
+                  .where((a) => a['id'] is int)
                   .map(
-                    (a) => DropdownMenuItem(
+                    (a) => DropdownMenuItem<int?>(
                       value: a['id'] as int,
                       child: Text((a['name'] as String?) ?? ''),
                     ),
@@ -794,7 +803,7 @@ class _ReportsTabState extends State<_ReportsTab> {
               (a) => Card(
                 child: ListTile(
                   title: Text((a['name'] as String?) ?? ''),
-                  subtitle: Text('الرمز: ${a['code'] ?? ''}'),
+                  subtitle: Text('الرمز: ${(a['code'] as String?) ?? ''}'),
                   trailing: Text(
                     '${(((a['balance_minor'] as int?) ?? 0) / 100).toStringAsFixed(2)} ر.ي',
                     style: const TextStyle(fontWeight: FontWeight.bold),
