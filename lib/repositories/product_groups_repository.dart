@@ -191,4 +191,60 @@ class ProductGroupsRepository {
     if (txn != null) return run(txn);
     return _db.transaction<String>(run);
   }
+
+  Future<int> ensureDefaultGroup() async {
+    return _db.transaction<int>((txn) async {
+      final existing = await txn.query(
+        'product_groups',
+        columns: ['id'],
+        where: 'active = 1',
+        orderBy: 'id ASC',
+        limit: 1,
+      );
+      if (existing.isNotEmpty) {
+        return existing.first['id'] as int;
+      }
+
+      final byCode = await txn.query(
+        'product_groups',
+        columns: ['id'],
+        where: 'code = ?',
+        whereArgs: ['001'],
+        limit: 1,
+      );
+      if (byCode.isNotEmpty) {
+        final id = byCode.first['id'] as int;
+        await txn.update(
+          'product_groups',
+          {'active': 1},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        return id;
+      }
+
+      final insertedId = await txn.insert(
+        'product_groups',
+        {
+          'code': '001',
+          'name': 'عام',
+          'next_item_seq': 0,
+          'active': 1,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      if (insertedId > 0) {
+        return insertedId;
+      }
+
+      final fallback = await txn.query(
+        'product_groups',
+        columns: ['id'],
+        where: 'code = ?',
+        whereArgs: ['001'],
+        limit: 1,
+      );
+      return fallback.first['id'] as int;
+    });
+  }
 }
