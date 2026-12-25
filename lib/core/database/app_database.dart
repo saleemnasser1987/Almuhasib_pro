@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -74,6 +74,9 @@ class AppDatabase {
     if (version >= 2) {
       await _migrateV1ToV2(db);
     }
+    if (version >= 3) {
+      await _migrateV2ToV3(db);
+    }
   }
 
   static Future<void> _upgradeSchema(Database db, int from, int to) async {
@@ -82,6 +85,9 @@ class AppDatabase {
     }
     if (from < 2 && to >= 2) {
       await _migrateV1ToV2(db);
+    }
+    if (from < 3 && to >= 3) {
+      await _migrateV2ToV3(db);
     }
   }
 
@@ -112,6 +118,47 @@ class AppDatabase {
         'ALTER TABLE products ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0 CHECK(is_service IN(0,1))',
       );
     }
+  }
+
+  static Future<void> _migrateV2ToV3(Database db) async {
+    Future<bool> hasColumn(String table, String column) async {
+      final rows = await db.rawQuery('PRAGMA table_info($table)');
+      return rows.any((r) => r['name'] == column);
+    }
+
+    if (!await hasColumn('sales', 'account_id')) {
+      await db.execute(
+        'ALTER TABLE sales ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT',
+      );
+    }
+    if (!await hasColumn('purchases', 'account_id')) {
+      await db.execute(
+        'ALTER TABLE purchases ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT',
+      );
+    }
+    if (!await hasColumn('cash_transactions', 'account_id')) {
+      await db.execute(
+        'ALTER TABLE cash_transactions ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT',
+      );
+    }
+    if (!await hasColumn('vouchers', 'account_id')) {
+      await db.execute(
+        'ALTER TABLE vouchers ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT',
+      );
+    }
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_sales_account ON sales(account_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_purchases_account ON purchases(account_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_cash_account ON cash_transactions(account_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_vouchers_account ON vouchers(account_id)',
+    );
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
