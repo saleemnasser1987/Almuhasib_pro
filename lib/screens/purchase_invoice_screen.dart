@@ -25,11 +25,13 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   List<Map<String, dynamic>> _suppliers = [];
   List<Map<String, dynamic>> _customers = [];
   List<Map<String, dynamic>> _employees = [];
+  List<Map<String, dynamic>> _bankAccounts = [];
 
   String _accountType = 'supplier';
   String _paymentMethod = 'cash';
   String _partialPaymentMethod = 'cash';
   int? _selectedAccountId;
+  int? _selectedBankAccountId;
   String _invoiceNumber = 'PUR-5000';
   bool _paidTouched = false;
   bool _submitting = false;
@@ -65,6 +67,12 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     final suppliers = await _safeQueryAccounts(db, 'suppliers');
     final customers = await _safeQueryAccounts(db, 'customers');
     final employees = await _safeQueryAccounts(db, 'employees');
+    final bankAccounts = await db.query(
+      'accounts',
+      columns: ['id', 'name'],
+      where: "account_type = 'asset'",
+      orderBy: 'name ASC',
+    );
     final countRows = await db.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM purchases');
     final nextId = (countRows.first['next_id'] as int?) ?? 1;
 
@@ -74,10 +82,15 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       _suppliers = suppliers;
       _customers = customers;
       _employees = employees;
+      _bankAccounts = bankAccounts;
       _invoiceNumber = 'PUR-${5000 + nextId}';
       if (_selectedAccountId != null &&
           !_activeAccountList.any((a) => a['id'] == _selectedAccountId)) {
         _selectedAccountId = null;
+      }
+      if (_selectedBankAccountId != null &&
+          !_bankAccounts.any((a) => a['id'] == _selectedBankAccountId)) {
+        _selectedBankAccountId = null;
       }
     });
   }
@@ -211,14 +224,12 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     });
   }
 
-  // قائمة الأصناف الجديدة: بحث + فلتر تصنيف + كمية +/- (تعرض سعر الشراء avgCostMinor)
   Future<void> _pickProduct() async {
     final picked = await showProductPickerSheet(context, isPurchase: true);
     if (picked == null || !mounted) return;
     _addProduct(picked.product, picked.qtyMilli);
   }
 
-  // إضافة صنف جديد سريع، ويضاف للفاتورة مباشرة
   Future<void> _quickAddProduct() async {
     final created = await showQuickAddProductSheet(context);
     if (created == null || created.id == null || !mounted) return;
@@ -227,7 +238,6 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     _addProduct(created, created.stockMilli > 0 ? created.stockMilli : 1000);
   }
 
-  // إضافة مورد / عميل / موظف جديد، ويرجع مختاراً للفاتورة
   Future<void> _quickAddParty() async {
     final party = await showPartyPickerSheet(
       context,
@@ -253,6 +263,47 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       return;
     }
 
+    final effectiveMethod = _paymentMethod == 'credit'
+        ? _partialPaymentMethod
+        : _paymentMethod;
+    if (_paidMinor > 0 &&
+        (effectiveMethod == 'cash' || effectiveMethod == 'bank') &&
+        _selectedBankAccountId == null) {
+      _showSnack('⚠️ لازم تختار البنك أو الصندوق، لا يمكن حفظ الفاتورة بدونه');
+      return;
+    }
+
+    if (_paidMinor > 0 &&
+        (effectiveMethod == 'cash' || effectiveMethod == 'bank') &&
+        _selectedBankAccountId != null) {
+      final dbCheck = await AppDatabase.instance.database;
+      final balRows = await dbCheck.rawQuery(
+        "SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END), 0) as bal "
+        "FROM cash_transactions WHERE account_id = ?",
+        [_selectedBankAccountId],
+      );
+      final balance = (balRows.first['bal'] as int? ?? 0);
+      if (_paidMinor > balance) {
+        if (!mounted) return;
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('الرصيد لا يكفي'),
+            content: Text(
+              'رصيد الحساب المختار: ${(balance / 100).toStringAsFixed(2)} ر.ي\n'
+              'المبلغ المطلوب دفعه الآن: ${(_paidMinor / 100).toStringAsFixed(2)} ر.ي\n'
+              'هل تريد المتابعة؟',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('إلغاء')),
+              ElevatedButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('متابعة')),
+            ],
+          ),
+        );
+        if (proceed != true) return;
+      }
+    }
+
     setState(() => _submitting = true);
     try {
       final purchaseId = await _purchasesRepo.postPurchase(
@@ -261,6 +312,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
           partyType: _accountType,
           partyId: _selectedAccountId,
           paymentMethod: _paymentMethod,
+          partialPaymentMethod: _partialPaymentMethod,
+          accountId: _selectedBankAccountId,
           discountMinor: _discountMinor,
           paidMinor: _paidMinor,
           items: List<PurchaseItemInput>.from(_items),
@@ -273,6 +326,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         _discountCtrl.text = '0';
         _paidCtrl.clear();
         _paidTouched = false;
+        _selectedBankAccountId = null;
       });
       await _load();
     } on DatabaseException catch (e) {
@@ -307,6 +361,10 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     final selectedAccountValid = _selectedAccountId == null ||
         accounts.any((a) => a['id'] == _selectedAccountId);
     final dropdownAccountId = selectedAccountValid ? _selectedAccountId : null;
+
+    final selectedBankValid = _selectedBankAccountId == null ||
+        _bankAccounts.any((a) => a['id'] == _selectedBankAccountId);
+    final dropdownBankAccountId = selectedBankValid ? _selectedBankAccountId : null;
 
     return Scaffold(
       appBar: AppBar(title: Text('فاتورة مشتريات — $_invoiceNumber')),
@@ -401,6 +459,36 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               ],
             ),
           ),
+          if (_paymentMethod != 'credit' || _paidMinor > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: DropdownButtonFormField<int?>(
+                initialValue: dropdownBankAccountId,
+                dropdownColor: AppTheme.cardDark,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppTheme.cardDark,
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  labelText: 'البنك / الصندوق * إجباري',
+                  labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600),
+                ),
+                items: [
+                  const DropdownMenuItem<int?>(
+                    value: null,
+                    child: Text('اختر البنك / الصندوق...'),
+                  ),
+                  ..._bankAccounts.map(
+                    (a) => DropdownMenuItem<int?>(
+                      value: a['id'] as int,
+                      child: Text((a['name'] as String?) ?? ''),
+                    ),
+                  ),
+                ],
+                onChanged: (val) => setState(() => _selectedBankAccountId = val),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
             child: Row(
