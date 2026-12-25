@@ -618,8 +618,9 @@ class _QuickAddPartySheetState extends State<_QuickAddPartySheet> {
 
 // ============ 3) قائمة الأصناف - شبكة + بحث + فلتر تصنيف ============
 Future<({Product product, int qtyMilli})?> showProductPickerSheet(
-  BuildContext context,
-) async {
+  BuildContext context, {
+  bool isPurchase = false,
+}) async {
   return showModalBottomSheet<({Product product, int qtyMilli})?>(
     context: context,
     isScrollControlled: true,
@@ -627,12 +628,14 @@ Future<({Product product, int qtyMilli})?> showProductPickerSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
-    builder: (_) => const _ProductPickerSheet(),
+    builder: (_) => _ProductPickerSheet(isPurchase: isPurchase),
   );
 }
 
 class _ProductPickerSheet extends StatefulWidget {
-  const _ProductPickerSheet();
+  final bool isPurchase;
+  const _ProductPickerSheet({this.isPurchase = false});
+
   @override
   State<_ProductPickerSheet> createState() => _ProductPickerSheetState();
 }
@@ -787,6 +790,9 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
                             final p = items[i];
                             final id = p.id;
                             final qtyMilli = _qtyOf(p);
+                            final priceMinor = widget.isPurchase
+                                ? p.avgCostMinor
+                                : p.sellPriceMinor;
                             return InkWell(
                               borderRadius: BorderRadius.circular(16),
                               onTap: () => Navigator.of(context).pop(
@@ -813,11 +819,8 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
                                         ),
                                       ),
                                       Text(
-                                        '${_fmtMinor(p.sellPriceMinor)} ر.ي',
-                                        style: const TextStyle(
-                                          color: Color(0xFF0D4DA1),
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                        '${_fmtMinor(priceMinor)} ر.ي',
+                                        style: const TextStyle(color: Colors.grey),
                                       ),
                                       if (id != null)
                                         Row(
