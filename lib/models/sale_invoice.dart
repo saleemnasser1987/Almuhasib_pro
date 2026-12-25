@@ -18,8 +18,8 @@ class InsufficientStockException implements Exception {
 class SaleItemInput {
   final int productId;
   final String description;
-  final int qtyMilli; // الكمية بالملي - 1000 = 1
-  final int unitPriceMinor; // سعر الوحدة بالهللة / فلس
+  final int qtyMilli;
+  final int unitPriceMinor;
 
   const SaleItemInput({
     required this.productId,
@@ -33,10 +33,11 @@ class SaleItemInput {
 
 class SaleInvoiceInput {
   final String invoiceNumber;
-  final String partyType; // customer | supplier | employee
+  final String partyType;
   final int? partyId;
-  final String paymentMethod; // cash | credit | bank
-  final String partialPaymentMethod; // cash | bank
+  final String paymentMethod;
+  final String partialPaymentMethod;
+  final int? accountId;
   final int discountMinor;
   final int paidMinor;
   final List<SaleItemInput> items;
@@ -47,6 +48,7 @@ class SaleInvoiceInput {
     this.partyId,
     this.paymentMethod = 'cash',
     this.partialPaymentMethod = 'cash',
+    this.accountId,
     this.discountMinor = 0,
     this.paidMinor = 0,
     required this.items,
@@ -82,6 +84,13 @@ class SaleInvoiceInput {
     }
     if (paidMinor < 0 || paidMinor > totalMinor) {
       throw ArgumentError('المبلغ المدفوع غير صالح');
+    }
+    final effectiveMethod =
+        paymentMethod == 'credit' ? partialPaymentMethod : paymentMethod;
+    if (paidMinor > 0 &&
+        (effectiveMethod == 'cash' || effectiveMethod == 'bank') &&
+        accountId == null) {
+      throw ArgumentError('لازم تختار البنك أو الصندوق لحفظ الفاتورة');
     }
     for (final item in items) {
       if (item.qtyMilli <= 0) {

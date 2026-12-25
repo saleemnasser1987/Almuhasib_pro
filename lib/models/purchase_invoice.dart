@@ -16,10 +16,11 @@ class PurchaseItemInput {
 
 class PurchaseInvoiceInput {
   final String invoiceNumber;
-  final String partyType; // supplier | customer | employee
+  final String partyType;
   final int? partyId;
-  final String paymentMethod; // cash | credit | bank
-  final String partialPaymentMethod; // cash | bank
+  final String paymentMethod;
+  final String partialPaymentMethod;
+  final int? accountId;
   final int discountMinor;
   final int paidMinor;
   final List<PurchaseItemInput> items;
@@ -30,6 +31,7 @@ class PurchaseInvoiceInput {
     this.partyId,
     this.paymentMethod = 'cash',
     this.partialPaymentMethod = 'cash',
+    this.accountId,
     this.discountMinor = 0,
     this.paidMinor = 0,
     required this.items,
@@ -65,6 +67,13 @@ class PurchaseInvoiceInput {
     }
     if (paidMinor < 0 || paidMinor > totalMinor) {
       throw ArgumentError('المبلغ المدفوع غير صالح');
+    }
+    final effectiveMethod =
+        paymentMethod == 'credit' ? partialPaymentMethod : paymentMethod;
+    if (paidMinor > 0 &&
+        (effectiveMethod == 'cash' || effectiveMethod == 'bank') &&
+        accountId == null) {
+      throw ArgumentError('لازم تختار البنك أو الصندوق لحفظ الفاتورة');
     }
     for (final item in items) {
       if (item.qtyMilli <= 0) {
