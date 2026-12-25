@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -32,7 +32,7 @@ class AppDatabase {
         await _createSchema(db, version);
       },
       onUpgrade: (db, from, to) async {
-        throw StateError('Database upgrade is not supported: $from -> $to');
+        await _upgradeSchema(db, from, to);
       },
       onDowngrade: (db, from, to) async {
         throw StateError('Database downgrade is not supported: $from -> $to');
@@ -53,7 +53,7 @@ class AppDatabase {
         await _createSchema(db, version);
       },
       onUpgrade: (db, from, to) async {
-        throw StateError('Database upgrade is not supported: $from -> $to');
+        await _upgradeSchema(db, from, to);
       },
       onDowngrade: (db, from, to) async {
         throw StateError('Database downgrade is not supported: $from -> $to');
@@ -70,6 +70,48 @@ class AppDatabase {
       batch.execute(statement);
     }
     await batch.commit(noResult: true);
+
+    if (version >= 2) {
+      await _migrateV1ToV2(db);
+    }
+  }
+
+  static Future<void> _upgradeSchema(Database db, int from, int to) async {
+    if (from < 1 || to > schemaVersion || from >= to) {
+      throw StateError('Database upgrade is not supported: $from -> $to');
+    }
+    if (from < 2 && to >= 2) {
+      await _migrateV1ToV2(db);
+    }
+  }
+
+  static Future<void> _migrateV1ToV2(Database db) async {
+    Future<bool> hasColumn(String column) async {
+      final rows = await db.rawQuery('PRAGMA table_info(products)');
+      return rows.any((r) => r['name'] == column);
+    }
+
+    if (!await hasColumn('sell_price_2_minor')) {
+      await db.execute(
+        'ALTER TABLE products ADD COLUMN sell_price_2_minor INTEGER NOT NULL DEFAULT 0 CHECK(sell_price_2_minor>=0)',
+      );
+    }
+    if (!await hasColumn('sell_price_3_minor')) {
+      await db.execute(
+        'ALTER TABLE products ADD COLUMN sell_price_3_minor INTEGER NOT NULL DEFAULT 0 CHECK(sell_price_3_minor>=0)',
+      );
+    }
+    if (!await hasColumn('notes')) {
+      await db.execute('ALTER TABLE products ADD COLUMN notes TEXT');
+    }
+    if (!await hasColumn('image_path')) {
+      await db.execute('ALTER TABLE products ADD COLUMN image_path TEXT');
+    }
+    if (!await hasColumn('is_service')) {
+      await db.execute(
+        'ALTER TABLE products ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0 CHECK(is_service IN(0,1))',
+      );
+    }
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
