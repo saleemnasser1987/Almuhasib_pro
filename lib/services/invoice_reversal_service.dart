@@ -27,6 +27,7 @@ class InvoiceReversalService {
       final paid = (sale['paid_minor'] as int?) ?? 0;
       final paymentMethod = sale['payment_method'] as String? ?? 'cash';
       final invoiceNumber = sale['invoice_number'] as String? ?? '$saleId';
+      final originalAccountId = sale['account_id'] as int?;
 
       final items = await txn.query('sale_items',
           where: 'sale_id = ?', whereArgs: [saleId]);
@@ -56,6 +57,8 @@ class InvoiceReversalService {
           await txn.insert('journal_lines', {
             'entry_id': reversalId,
             'account_id': l['account_id'],
+            'party_type': l['party_type'],
+            'party_id': l['party_id'],
             'debit_minor': l['credit_minor'],
             'credit_minor': l['debit_minor'],
           });
@@ -68,6 +71,7 @@ class InvoiceReversalService {
           'payment_method': paymentMethod,
           'amount_minor': paid,
           'sale_id': saleId,
+          'account_id': originalAccountId,
           'description': 'إلغاء فاتورة بيع $invoiceNumber',
         });
       }
@@ -90,6 +94,7 @@ class InvoiceReversalService {
       final paymentMethod = purchase['payment_method'] as String? ?? 'cash';
       final invoiceNumber =
           purchase['invoice_number'] as String? ?? '$purchaseId';
+      final originalAccountId = purchase['account_id'] as int?;
 
       final items = await txn.query('purchase_items',
           where: 'purchase_id = ?', whereArgs: [purchaseId]);
@@ -129,6 +134,8 @@ class InvoiceReversalService {
           await txn.insert('journal_lines', {
             'entry_id': reversalId,
             'account_id': l['account_id'],
+            'party_type': l['party_type'],
+            'party_id': l['party_id'],
             'debit_minor': l['credit_minor'],
             'credit_minor': l['debit_minor'],
           });
@@ -141,6 +148,7 @@ class InvoiceReversalService {
           'payment_method': paymentMethod,
           'amount_minor': paid,
           'purchase_id': purchaseId,
+          'account_id': originalAccountId,
           'description': 'إلغاء فاتورة شراء $invoiceNumber',
         });
       }
