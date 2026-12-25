@@ -78,6 +78,30 @@ class SalesRepository {
       final total = draft.totalMinor;
       final paidMinor = draft.paidMinor;
 
+      final effectiveCashMethodEarly = draft.paymentMethod == 'credit'
+          ? draft.partialPaymentMethod
+          : draft.paymentMethod;
+
+      if (paidMinor > 0 &&
+          (effectiveCashMethodEarly == 'cash' ||
+              effectiveCashMethodEarly == 'bank') &&
+          draft.accountId == null) {
+        throw ArgumentError('لازم تختار البنك أو الصندوق لحفظ الفاتورة');
+      }
+
+      if (draft.accountId != null) {
+        final accRows = await txn.query(
+          'accounts',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [draft.accountId],
+          limit: 1,
+        );
+        if (accRows.isEmpty) {
+          throw StateError('البنك / الصندوق المختار غير موجود');
+        }
+      }
+
       var invoiceNumber = draft.invoiceNumber.trim();
       if (invoiceNumber.isEmpty) {
         final seqRows = await txn.rawQuery(
@@ -97,6 +121,7 @@ class SalesRepository {
         'discount_minor': draft.discountMinor,
         'total_minor': total,
         'paid_minor': paidMinor,
+        'account_id': draft.accountId,
       });
 
       var totalCogs = 0;
@@ -150,21 +175,31 @@ class SalesRepository {
         });
       }
 
-      final effectiveCashMethod = draft.paymentMethod == 'credit'
-          ? draft.partialPaymentMethod
-          : draft.paymentMethod;
+      final effectiveCashMethod = effectiveCashMethodEarly;
 
       if (paidMinor > 0) {
-        final cashCode = effectiveCashMethod == 'bank'
-            ? ChartOfAccounts.bankCode
-            : ChartOfAccounts.cashCode;
-        await line(cashCode, paidMinor, 0);
+        if (draft.accountId != null) {
+          await txn.insert('journal_lines', {
+            'entry_id': entryId,
+            'account_id': draft.accountId,
+            'party_type': draft.partyType,
+            'party_id': draft.partyId,
+            'debit_minor': paidMinor,
+            'credit_minor': 0,
+          });
+        } else {
+          final cashCode = effectiveCashMethod == 'bank'
+              ? ChartOfAccounts.bankCode
+              : ChartOfAccounts.cashCode;
+          await line(cashCode, paidMinor, 0);
+        }
 
         await txn.insert('cash_transactions', {
           'direction': 'in',
           'payment_method': effectiveCashMethod,
           'amount_minor': paidMinor,
           'sale_id': saleId,
+          'account_id': draft.accountId,
           'description': 'بيع $invoiceNumber',
         });
 
@@ -177,6 +212,7 @@ class SalesRepository {
             'sale_id': saleId,
             'payment_method': effectiveCashMethod,
             'amount_minor': paidMinor,
+            'account_id': draft.accountId,
             'description': 'دفعة جزئية لفاتورة بيع $invoiceNumber',
           });
         }
