@@ -5,6 +5,7 @@ import '../models/product.dart';
 import '../repositories/products_repository.dart';
 import '../repositories/sales_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/quick_add_sheets.dart';
 
 class SalesInvoiceScreen extends StatefulWidget {
   const SalesInvoiceScreen({super.key});
@@ -75,6 +76,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       _suppliers = suppliers;
       _employees = employees;
       _invoiceNumber = 'INV-${10000 + nextId}';
+      if (_selectedAccountId != null &&
+          !_activeAccountList.any((a) => a['id'] == _selectedAccountId)) {
+        _selectedAccountId = null;
+      }
     });
   }
 
@@ -124,6 +129,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   }
 
   void _addProductToInvoice(Product product, int qtyMilli) {
+    if (product.id == null) return;
     final idx = _invoiceItems.indexWhere((e) => e.productId == product.id);
     setState(() {
       if (idx >= 0) {
@@ -209,33 +215,35 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     });
   }
 
+  // قائمة الأصناف الجديدة: بحث + فلتر تصنيف + كمية +/- (تعرض سعر البيع sellPriceMinor)
   Future<void> _pickProductSheet() async {
+    final picked = await showProductPickerSheet(context, isPurchase: false);
+    if (picked == null || !mounted) return;
+    _addProductToInvoice(picked.product, picked.qtyMilli);
+  }
+
+  // إضافة صنف جديد سريع، ويضاف للفاتورة مباشرة
+  Future<void> _quickAddProduct() async {
+    final created = await showQuickAddProductSheet(context);
+    if (created == null || created.id == null || !mounted) return;
     await _loadInitialData();
     if (!mounted) return;
+    _addProductToInvoice(created, 1000);
+  }
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppTheme.cardDark,
-      builder: (ctx) {
-        if (_availableProducts.isEmpty) {
-          return const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('لا توجد أصناف نشطة في المخزون')));
-        }
-        return ListView.builder(
-          itemCount: _availableProducts.length,
-          itemBuilder: (_, i) {
-            final p = _availableProducts[i];
-            return ListTile(
-              title: Text(p.name),
-              subtitle: Text('متاح: ${_fmtMilli(p.stockMilli)} | سعر: ${_fmtMinor(p.sellPriceMinor)}'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _addProductToInvoice(p, 1000);
-              },
-            );
-          },
-        );
-      },
+  // إضافة عميل / مورد / موظف جديد، ويرجع مختاراً للفاتورة
+  Future<void> _quickAddParty() async {
+    final party = await showPartyPickerSheet(
+      context,
+      accountType: _accountType,
     );
+    if (party == null || party['id'] == null || !mounted) return;
+    await _loadInitialData();
+    if (!mounted) return;
+    setState(() {
+      _selectedAccountId = party['id'] as int;
+    });
+    _showSnack('تم اختيار ${(party['name'] as String?) ?? ''}');
   }
 
   Future<void> _postSale() async {
@@ -254,7 +262,6 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       final saleId = await _salesRepo.postSale(
         SaleInvoiceInput(
           invoiceNumber: _invoiceNumber,
-          
           partyType: _accountType,
           partyId: _selectedAccountId,
           paymentMethod: _paymentMethod,
@@ -310,6 +317,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   @override
   Widget build(BuildContext context) {
     final accounts = _activeAccountList;
+    final selectedAccountValid = _selectedAccountId == null ||
+        accounts.any((a) => a['id'] == _selectedAccountId);
+    final dropdownAccountId = selectedAccountValid ? _selectedAccountId : null;
+
     return Scaffold(
       appBar: AppBar(title: Text('فاتورة مبيعات — $_invoiceNumber')),
       body: Column(
@@ -378,12 +389,12 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
             child: Row(
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int?>(
-                    initialValue: _selectedAccountId,
+                    initialValue: dropdownAccountId,
                     dropdownColor: AppTheme.cardDark,
                     decoration: InputDecoration(filled: true, fillColor: AppTheme.cardDark, floatingLabelBehavior: FloatingLabelBehavior.always, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), labelText: 'الحساب', labelStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                     items: [
@@ -400,8 +411,44 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 ),
                 const SizedBox(width: 4),
                 IconButton(tooltip: 'تحديث الحسابات', icon: const Icon(Icons.refresh), onPressed: _loadInitialData),
-                const SizedBox(width: 4),
-                FilledButton.icon(onPressed: _pickProductSheet, icon: const Icon(Icons.add), label: const Text('صنف')),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _pickProductSheet,
+                    icon: const Icon(Icons.grid_view),
+                    label: const Text('قائمة الأصناف'),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _quickAddProduct,
+                    icon: const Icon(Icons.add),
+                    label: const Text('صنف جديد'),
+                    style: FilledButton.styleFrom(backgroundColor: Colors.green),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _quickAddParty,
+                    icon: const Icon(Icons.person_add),
+                    label: Text(
+                      _accountType == 'customer'
+                          ? 'عميل جديد'
+                          : _accountType == 'supplier'
+                              ? 'مورد جديد'
+                              : 'موظف جديد',
+                    ),
+                    style: FilledButton.styleFrom(backgroundColor: Colors.orange),
+                  ),
+                ),
               ],
             ),
           ),
