@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import '../models/product.dart';
 import '../repositories/products_repository.dart';
+import '../repositories/product_groups_repository.dart';
 import '../theme/app_theme.dart';
 
 class AddProductScreen extends StatefulWidget {
@@ -14,6 +15,7 @@ class AddProductScreen extends StatefulWidget {
 class _AddProductScreenState extends State<AddProductScreen> {
   final _formKey = GlobalKey<FormState>();
   final _repo = ProductsRepository();
+  final _groupsRepo = ProductGroupsRepository();
 
   final _nameCtrl = TextEditingController();
   final _skuCtrl = TextEditingController();
@@ -61,8 +63,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
     setState(() => _saving = true);
     try {
+      final groupId = await _groupsRepo.ensureDefaultGroup();
+
       final product = Product(
-        groupId: 1,
+        groupId: groupId,
         name: _nameCtrl.text.trim(),
         sku: _skuCtrl.text.trim().isEmpty ? null : _skuCtrl.text.trim(),
         barcode: _barcodeCtrl.text.trim().isEmpty ? null : _barcodeCtrl.text.trim(),
@@ -80,11 +84,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
       if (!mounted) return;
       final msg = e.isUniqueConstraintError()
           ? 'رمز SKU أو الباركود مستخدم مسبقاً لصنف آخر.'
-          : 'تعذر حفظ الصنف في قاعدة البيانات.';
+          : 'تعذر حفظ الصنف في قاعدة البيانات: ${e.toString()}';
       _showSnack(msg);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      _showSnack('حدث خطأ غير متوقع أثناء الحفظ.');
+      _showSnack('خطأ أثناء الحفظ: $e');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -165,7 +169,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               controller: _openingStockCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(color: Colors.black87),
-              decoration: _fieldDecoration('الرصيد الافتتاحي', hint: '0'),
+              decoration: _fieldDecoration('الرصيد الافتتاحي (بالقطعة)', hint: '0'),
             ),
             const SizedBox(height: 24),
             SizedBox(
