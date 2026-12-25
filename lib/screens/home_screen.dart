@@ -8,6 +8,7 @@ import 'customers_screen.dart';
 import 'suppliers_screen.dart';
 import 'cashbox_screen.dart';
 import 'expenses_screen.dart';
+import 'accounts_screen.dart';
 import 'company_activity_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
@@ -25,6 +26,7 @@ class HomeScreen extends StatelessWidget {
       _MenuItem('الموردين', Icons.local_shipping, () => const SuppliersScreen()),
       _MenuItem('الصندوق', Icons.account_balance_wallet, () => const CashboxScreen()),
       _MenuItem('المصروفات', Icons.money_off, () => const ExpensesScreen()),
+      _MenuItem('إدارة الحسابات', Icons.account_balance, () => const AccountsScreen()),
       _MenuItem('حركة الشركة', Icons.analytics, () => const CompanyActivityScreen()),
       _MenuItem('التقارير', Icons.bar_chart, () => const ReportsScreen()),
       _MenuItem('الإعدادات', Icons.settings, () => const SettingsScreen()),
