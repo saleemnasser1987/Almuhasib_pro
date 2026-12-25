@@ -24,6 +24,7 @@ void main() {
     late int supplierId;
     late int customerId;
     late int groupId;
+    late int bankAccountId;
 
     setUp(() async {
       appDb = await AppDatabase.openInMemoryForTesting();
@@ -38,6 +39,12 @@ void main() {
         'name': 'عام',
         'next_item_seq': 0,
         'active': 1,
+      });
+
+      bankAccountId = await db.insert('accounts', {
+        'code': 'BANK-TEST',
+        'name': 'بنك الاختبار',
+        'account_type': 'asset',
       });
 
       productId = await db.insert('products', {
@@ -68,9 +75,11 @@ void main() {
       await purchasesRepo.postPurchase(
         PurchaseInvoiceInput(
           invoiceNumber: 'REP-P1',
-          partyId: supplierId, partyType: 'supplier',
+          partyId: supplierId,
+          partyType: 'supplier',
           paymentMethod: 'cash',
           paidMinor: 10000,
+          accountId: bankAccountId,
           items: [
             PurchaseItemInput(
               productId: productId,
@@ -85,9 +94,11 @@ void main() {
       final saleId = await salesRepo.postSale(
         SaleInvoiceInput(
           invoiceNumber: 'REP-S1',
-          partyId: customerId, partyType: 'customer',
+          partyId: customerId,
+          partyType: 'customer',
           paymentMethod: 'cash',
           paidMinor: 7000,
+          accountId: bankAccountId,
           items: [
             SaleItemInput(
               productId: productId,

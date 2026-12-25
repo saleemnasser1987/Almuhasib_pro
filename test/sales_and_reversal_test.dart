@@ -19,6 +19,7 @@ void main() {
     late int productId;
     late int customerId;
     late int groupId;
+    late int bankAccountId;
 
     setUp(() async {
       appDb = await AppDatabase.openInMemoryForTesting();
@@ -26,7 +27,6 @@ void main() {
       salesRepo = SalesRepository(appDatabase: appDb);
       reversalService = InvoiceReversalService(appDatabase: appDb);
 
-      // ✅ إصلاح 1: أنشئ المجموعة أولاً
       groupId = await db.insert('product_groups', {
         'code': '001',
         'name': 'عام',
@@ -34,8 +34,14 @@ void main() {
         'active': 1,
       });
 
+      bankAccountId = await db.insert('accounts', {
+        'code': 'BANK-TEST',
+        'name': 'بنك الاختبار',
+        'account_type': 'asset',
+      });
+
       productId = await db.insert('products', {
-        'group_id': groupId, // ✅ كان 1 ثابتاً
+        'group_id': groupId,
         'sku': '001-0001',
         'name': 'صنف اختبار',
         'sell_price_minor': 3500,
@@ -103,10 +109,12 @@ void main() {
     test('posts cash sale, updates stock/cash, and balances journal', () async {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1001',
-        partyId: customerId, partyType: 'customer',
+        partyId: customerId,
+        partyType: 'customer',
         paymentMethod: 'cash',
         discountMinor: 0,
         paidMinor: 7000,
+        accountId: bankAccountId,
         items: [
           SaleItemInput(
             productId: productId,
@@ -120,12 +128,13 @@ void main() {
       final saleId = await salesRepo.postSale(draft);
       final inv = (await db.query(
         'sales',
-        columns: ['total_minor', 'paid_minor'],
+        columns: ['total_minor', 'paid_minor', 'account_id'],
         where: 'id = ?',
         whereArgs: [saleId],
       )).first;
       expect(inv['total_minor'], equals(7000));
       expect(inv['paid_minor'], equals(7000));
+      expect(inv['account_id'], equals(bankAccountId));
 
       final prod = (await db.query(
         'products',
@@ -139,6 +148,7 @@ void main() {
       expect(cashRows.length, equals(1));
       expect(cashRows.first['direction'], equals('in'));
       expect(cashRows.first['amount_minor'], equals(7000));
+      expect(cashRows.first['account_id'], equals(bankAccountId));
 
       await expectJournalBalanced('SALE-$saleId');
     });
@@ -146,10 +156,12 @@ void main() {
     test('posts credit sale with discount and balances journal', () async {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1002',
-        partyId: customerId, partyType: 'customer',
-        paymentMethod: 'credit', // ✅ إصلاح 2: الفاتورة آجلة، مو نقدية
+        partyId: customerId,
+        partyType: 'customer',
+        paymentMethod: 'credit',
         discountMinor: 500,
         paidMinor: 2000,
+        accountId: bankAccountId,
         items: [
           SaleItemInput(
             productId: productId,
@@ -176,8 +188,9 @@ void main() {
     test('rejects sale when stock is insufficient without side effects', () async {
       final draft = SaleInvoiceInput(
         invoiceNumber: 'S-1003',
-        partyId: customerId, partyType: 'customer',
-        paymentMethod: 'credit', // ✅ إصلاح 3: عشان يوصل لفحص المخزون، مو يوقف في validate
+        partyId: customerId,
+        partyType: 'customer',
+        paymentMethod: 'credit',
         discountMinor: 0,
         paidMinor: 0,
         items: [
@@ -205,10 +218,12 @@ void main() {
       final saleId = await salesRepo.postSale(
         SaleInvoiceInput(
           invoiceNumber: 'S-1004',
-          partyId: customerId, partyType: 'customer',
+          partyId: customerId,
+          partyType: 'customer',
           paymentMethod: 'cash',
           discountMinor: 0,
           paidMinor: 7000,
+          accountId: bankAccountId,
           items: [
             SaleItemInput(
               productId: productId,
