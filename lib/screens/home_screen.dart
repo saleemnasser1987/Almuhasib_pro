@@ -65,7 +65,15 @@ class HomeScreen extends StatelessWidget {
       ('العملاء', Icons.people, blue, const CustomersScreen()),
       ('الموردون', Icons.local_shipping, amber, const SuppliersScreen()),
       ('الموظفون', Icons.badge, green, const EmployeesScreen()),
-      ('كشف طرف', Icons.account_box, gold, const PartyScreen()),
+      (
+        'كشف طرف',
+        Icons.account_box,
+        gold,
+        const PartyScreen(
+          title: 'كشف حساب طرف',
+          partyType: 'customer',
+        ),
+      ),
       ('التقارير', Icons.bar_chart, blue, const ReportsScreen()),
       ('نشاط الشركة', Icons.timeline, amber, const CompanyActivityScreen()),
       ('الإعدادات', Icons.settings, Colors.white70, const SettingsScreen()),
