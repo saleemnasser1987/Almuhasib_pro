@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../repositories/parties_repository.dart';
 import 'accounts_screen.dart';
 import 'add_category_screen.dart';
 import 'add_product_screen.dart';
@@ -17,193 +18,162 @@ import 'sales_invoice_screen.dart';
 import 'settings_screen.dart';
 import 'suppliers_screen.dart';
 
+const _bg = Color(0xFF090A0D);
+const _card = Color(0xFF13161D);
+const _gold = Color(0xFFD4AF37);
+const _green = Color(0xFF00D99A);
+const _red = Color(0xFFFF2D55);
+const _blue = Color(0xFF2196F3);
+const _amber = Color(0xFFFFB020);
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    const bg = Color(0xFF090A0D);
-    const card = Color(0xFF13161D);
-    const gold = Color(0xFFD4AF37);
-    const green = Color(0xFF00D99A);
-    const blue = Color(0xFF2196F3);
-    const amber = Color(0xFFFFB020);
-    const red = Color(0xFFFF2D55);
-
+    // ===== البطاقات المميزة فوق - الحسابات والصيانة وقطع الغيار موجودة هنا =====
     final featured = [
-      (
-        title: 'إدارة الحسابات',
-        subtitle: 'قيود اليومية • دليل الحسابات • PDF',
-        icon: Icons.account_balance_wallet,
-        color: gold,
-        screen: const AccountsScreen(),
-      ),
-      (
-        title: 'ورشة الصيانة',
-        subtitle: 'صيانة الزبائن وجوالات المحل',
-        icon: Icons.build_circle,
-        color: green,
-        screen: const MaintenanceScreen(),
-      ),
-      (
-        title: 'قطع الغيار',
-        subtitle: 'المخزون والتشليح وتفكيك الجوالات',
-        icon: Icons.memory,
-        color: blue,
-        screen: const PartsScreen(),
-      ),
+      ('المبيعات', Icons.point_of_sale, _green, const SalesInvoiceScreen()),
+      ('المشتريات', Icons.shopping_cart, _blue, const PurchaseInvoiceScreen()),
+      ('الحسابات', Icons.book_open, _gold, const AccountsScreen()),
+      ('الصيانة', Icons.build, _amber, const MaintenanceScreen()),
+      ('قطع الغيار', Icons.build_circle, _green, const PartsScreen()),
+      ('المخزون', Icons.inventory_2, _blue, const InventoryScreen()),
+      ('الصندوق', Icons.account_balance_wallet, _gold, const CashboxScreen()),
+      ('التقارير', Icons.bar_chart, _green, const ReportsScreen()),
     ];
 
+    // ===== كل الوحدات =====
     final allModules = [
-      ('فاتورة مبيعات', Icons.point_of_sale, green, const SalesInvoiceScreen()),
-      ('فاتورة مشتريات', Icons.shopping_bag, blue, const PurchaseInvoiceScreen()),
-      ('المخزون', Icons.inventory_2, gold, const InventoryScreen()),
-      ('إضافة منتج', Icons.add_box, green, const AddProductScreen()),
-      ('إضافة تصنيف', Icons.category, amber, const AddCategoryScreen()),
-      ('الصندوق', Icons.savings, gold, const CashboxScreen()),
-      ('المصروفات', Icons.receipt_long, red, const ExpensesScreen()),
-      ('العملاء', Icons.people, blue, const CustomersScreen()),
-      ('الموردون', Icons.local_shipping, amber, const SuppliersScreen()),
-      ('الموظفون', Icons.badge, green, const EmployeesScreen()),
+      ('التصنيفات', Icons.category, _gold, const AddCategoryScreen()),
+      ('إضافة صنف', Icons.add_box, _green, const AddProductScreen()),
+      ('العملاء', Icons.people, _blue, const CustomersScreen()),
+      ('الموردون', Icons.local_shipping, _amber, const SuppliersScreen()),
+      ('الموظفون', Icons.badge, _green, const EmployeesScreen()),
+      ('المصاريف', Icons.money_off, _red, const ExpensesScreen()),
+      ('نشاط الشركة', Icons.business, _blue, const CompanyActivityScreen()),
+      ('الإعدادات', Icons.settings, _gold, const SettingsScreen()),
       (
         'كشف طرف',
         Icons.account_box,
-        gold,
+        _gold,
+        // ✅ التصليح: PartyType.customer بدل 'customer'، و const بقيت
         const PartyScreen(
           title: 'كشف حساب طرف',
-          partyType: 'customer',
+          partyType: PartyType.customer,
         ),
       ),
-      ('التقارير', Icons.bar_chart, blue, const ReportsScreen()),
-      ('نشاط الشركة', Icons.timeline, amber, const CompanyActivityScreen()),
-      ('الإعدادات', Icons.settings, Colors.white70, const SettingsScreen()),
     ];
-
-    void open(Widget screen) {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
-    }
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: bg,
+        backgroundColor: _bg,
         appBar: AppBar(
-          backgroundColor: bg,
+          backgroundColor: _bg,
           elevation: 0,
           centerTitle: true,
           title: const Text(
-            'المحاسب برو',
-            style: TextStyle(color: gold, fontWeight: FontWeight.bold),
+            'نجم الجملة للهواتف الذكية',
+            style: TextStyle(color: _gold, fontWeight: FontWeight.bold, fontSize: 18),
           ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.settings, color: _gold),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              ),
+            ),
+          ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            ...featured.map(
-              (t) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: InkWell(
-                  onTap: () => open(t.screen),
-                  borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: card,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: t.color.withValues(alpha: 0.35)),
-                    ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 24,
-                          backgroundColor: t.color.withValues(alpha: 0.16),
-                          child: Icon(t.icon, color: t.color),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                t.title,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                t.subtitle,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_left, color: gold),
-                      ],
-                    ),
-                  ),
-                ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ===== البطاقات المميزة =====
+              const Text(
+                'الوحدات الرئيسية',
+                style: TextStyle(color: _gold, fontWeight: FontWeight.bold, fontSize: 16),
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'باقي شاشات النظام',
-              style: TextStyle(
-                color: gold,
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-              ),
-            ),
-            const SizedBox(height: 10),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: allModules.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              const SizedBox(height: 12),
+              GridView.count(
                 crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
-                childAspectRatio: 2.35,
-              ),
-              itemBuilder: (context, i) {
-                final (title, icon, color, screen) = allModules[i];
-                return InkWell(
-                  onTap: () => open(screen),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: card,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white10),
+                childAspectRatio: 1.6,
+                children: featured.map((m) {
+                  return InkWell(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => m.$4),
                     ),
-                    child: Row(
-                      children: [
-                        Icon(icon, color: color, size: 22),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            title,
+                    borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: _card,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: m.$3.withOpacity(0.25)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(m.$2, color: m.$3, size: 28),
+                          const SizedBox(height: 8),
+                          Text(
+                            m.$1,
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
-                              fontSize: 13,
+                              fontSize: 15,
                             ),
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 20),
+
+              // ===== كل الوحدات =====
+              const Text(
+                'كل الوحدات',
+                style: TextStyle(color: _gold, fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 12),
+              ...allModules.map((m) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: _card,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: m.$3.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(m.$2, color: m.$3, size: 20),
+                    ),
+                    title: Text(
+                      m.$1,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                    trailing: const Icon(Icons.arrow_back_ios, color: Colors.white38, size: 14),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => m.$4),
                     ),
                   ),
                 );
-              },
-            ),
-          ],
+              }),
+            ],
+          ),
         ),
       ),
     );
