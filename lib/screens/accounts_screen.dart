@@ -104,11 +104,11 @@ Future<List<_AccOpt>> loadAccountOptions() async {
   // 1. الحسابات المخصصة: صناديق / بنوك / نثريات / موظفين - من جدول accounts
   final accs = await db.query('accounts', orderBy: 'name ASC');
   for (final a in accs) {
-    final id = a['id'] as int?;
-    if (id == null) continue;
+    final accId = a['id'] as int?;
+    if (accId == null) continue;
     final bal = await db.rawQuery(
       "SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) as b FROM cash_transactions WHERE account_id=?",
-      [id],
+      [accId],
     );
     String group = 'صندوق';
     final code = ((a['code'] as String?) ?? '').toUpperCase();
@@ -133,12 +133,12 @@ Future<List<_AccOpt>> loadAccountOptions() async {
     }
     out.add(
       _AccOpt(
-        key: 'custom:$id',
+        key: 'custom:$accId',
         group: group,
         name: rawName,
         balance: (bal.first['b'] as int?) ?? 0,
         kind: 'custom',
-        id: id,
+        id: accId,
       ),
     );
   }
@@ -157,7 +157,7 @@ Future<List<_AccOpt>> loadAccountOptions() async {
       [id],
     );
     final j = await db.rawQuery(
-      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM manual_journal_entries WHERE account_key=?",
       ['cust:$id'],
     );
     out.add(
@@ -189,7 +189,7 @@ Future<List<_AccOpt>> loadAccountOptions() async {
       [id],
     );
     final j = await db.rawQuery(
-      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM manual_journal_entries WHERE account_key=?",
       ['sup:$id'],
     );
     out.add(
@@ -213,7 +213,7 @@ Future<List<_AccOpt>> loadAccountOptions() async {
     final id = e.id;
     if (id == null) continue;
     final j = await db.rawQuery(
-      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM manual_journal_entries WHERE account_key=?",
       ['emp:$id'],
     );
     final v = await db.rawQuery(
@@ -279,10 +279,14 @@ class _LedgerTabState extends State<LedgerTab> {
     final q = _search.text.trim();
     List<Map<String, Object?>> entries;
     if (q.isEmpty) {
-      entries = await db.query('journal_entries', orderBy: 'id DESC', limit: 200);
+      entries = await db.query(
+        'manual_journal_entries',
+        orderBy: 'id DESC',
+        limit: 200,
+      );
     } else {
       entries = await db.query(
-        'journal_entries',
+        'manual_journal_entries',
         where: 'description LIKE ? OR account_name LIKE ? OR account_group LIKE ?',
         whereArgs: ['%$q%', '%$q%', '%$q%'],
         orderBy: 'id DESC',
@@ -348,7 +352,7 @@ class _LedgerTabState extends State<LedgerTab> {
     final db = await AppDatabase.instance.database;
 
     await db.transaction((txn) async {
-      await txn.insert('journal_entries', {
+      await txn.insert('manual_journal_entries', {
         'account_key': _key,
         'account_name': opt.name,
         'account_group': opt.group,
@@ -412,7 +416,11 @@ class _LedgerTabState extends State<LedgerTab> {
 
     final db = await AppDatabase.instance.database;
     await db.transaction((txn) async {
-      await txn.delete('journal_entries', where: 'id=?', whereArgs: [je['id']]);
+      await txn.delete(
+        'manual_journal_entries',
+        where: 'id=?',
+        whereArgs: [je['id']],
+      );
       final key = (je['account_key'] as String?) ?? '';
       if (key.startsWith('custom:')) {
         final parts = key.split(':');
@@ -834,7 +842,7 @@ class _DirectoryTabState extends State<DirectoryTab> {
           'account_id': id,
           'description': 'رصيد افتتاحي',
         });
-        await db.insert('journal_entries', {
+        await db.insert('manual_journal_entries', {
           'account_key': 'custom:$id',
           'account_name': name,
           'account_group': _group,
@@ -1093,7 +1101,7 @@ class _ReportsTabState extends State<ReportsTab> {
     final fromStr = _fromDate.toIso8601String().substring(0, 10);
     final toStr = _toDate.toIso8601String().substring(0, 10);
     final rows = await db.query(
-      'journal_entries',
+      'manual_journal_entries',
       where: 'account_key = ? AND entry_date >= ? AND entry_date <= ?',
       whereArgs: [_selectedKey, fromStr, toStr],
       orderBy: 'entry_date ASC, id ASC',
