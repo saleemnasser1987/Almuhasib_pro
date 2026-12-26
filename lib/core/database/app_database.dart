@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 5;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -77,6 +77,12 @@ class AppDatabase {
     if (version >= 3) {
       await _migrateV2ToV3(db);
     }
+    if (version >= 4) {
+      await _migrateV3ToV4(db);
+    }
+    if (version >= 5) {
+      await _migrateV4ToV5(db);
+    }
   }
 
   static Future<void> _upgradeSchema(Database db, int from, int to) async {
@@ -89,31 +95,37 @@ class AppDatabase {
     if (from < 3 && to >= 3) {
       await _migrateV2ToV3(db);
     }
+    if (from < 4 && to >= 4) {
+      await _migrateV3ToV4(db);
+    }
+    if (from < 5 && to >= 5) {
+      await _migrateV4ToV5(db);
+    }
+  }
+
+  static Future<bool> _hasColumn(Database db, String table, String column) async {
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    return rows.any((r) => r['name'] == column);
   }
 
   static Future<void> _migrateV1ToV2(Database db) async {
-    Future<bool> hasColumn(String column) async {
-      final rows = await db.rawQuery('PRAGMA table_info(products)');
-      return rows.any((r) => r['name'] == column);
-    }
-
-    if (!await hasColumn('sell_price_2_minor')) {
+    if (!await _hasColumn(db, 'products', 'sell_price_2_minor')) {
       await db.execute(
         'ALTER TABLE products ADD COLUMN sell_price_2_minor INTEGER NOT NULL DEFAULT 0 CHECK(sell_price_2_minor>=0)',
       );
     }
-    if (!await hasColumn('sell_price_3_minor')) {
+    if (!await _hasColumn(db, 'products', 'sell_price_3_minor')) {
       await db.execute(
         'ALTER TABLE products ADD COLUMN sell_price_3_minor INTEGER NOT NULL DEFAULT 0 CHECK(sell_price_3_minor>=0)',
       );
     }
-    if (!await hasColumn('notes')) {
+    if (!await _hasColumn(db, 'products', 'notes')) {
       await db.execute('ALTER TABLE products ADD COLUMN notes TEXT');
     }
-    if (!await hasColumn('image_path')) {
+    if (!await _hasColumn(db, 'products', 'image_path')) {
       await db.execute('ALTER TABLE products ADD COLUMN image_path TEXT');
     }
-    if (!await hasColumn('is_service')) {
+    if (!await _hasColumn(db, 'products', 'is_service')) {
       await db.execute(
         'ALTER TABLE products ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0 CHECK(is_service IN(0,1))',
       );
@@ -121,44 +133,89 @@ class AppDatabase {
   }
 
   static Future<void> _migrateV2ToV3(Database db) async {
-    Future<bool> hasColumn(String table, String column) async {
-      final rows = await db.rawQuery('PRAGMA table_info($table)');
-      return rows.any((r) => r['name'] == column);
-    }
-
-    if (!await hasColumn('sales', 'account_id')) {
+    if (!await _hasColumn(db, 'sales', 'account_id')) {
       await db.execute(
         'ALTER TABLE sales ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT',
       );
     }
-    if (!await hasColumn('purchases', 'account_id')) {
+    if (!await _hasColumn(db, 'purchases', 'account_id')) {
       await db.execute(
         'ALTER TABLE purchases ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT',
       );
     }
-    if (!await hasColumn('cash_transactions', 'account_id')) {
+    if (!await _hasColumn(db, 'cash_transactions', 'account_id')) {
       await db.execute(
         'ALTER TABLE cash_transactions ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT',
       );
     }
-    if (!await hasColumn('vouchers', 'account_id')) {
+    if (!await _hasColumn(db, 'vouchers', 'account_id')) {
       await db.execute(
         'ALTER TABLE vouchers ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT',
       );
     }
 
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_sales_account ON sales(account_id)',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_purchases_account ON purchases(account_id)',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_cash_account ON cash_transactions(account_id)',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_vouchers_account ON vouchers(account_id)',
-    );
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sales_account ON sales(account_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_purchases_account ON purchases(account_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_cash_account ON cash_transactions(account_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_vouchers_account ON vouchers(account_id)');
+  }
+
+  static Future<void> _migrateV3ToV4(Database db) async {
+    if (!await _hasColumn(db, 'products', 'category')) {
+      await db.execute('ALTER TABLE products ADD COLUMN category TEXT');
+    }
+    if (!await _hasColumn(db, 'products', 'wholesale_price_minor')) {
+      await db.execute(
+        'ALTER TABLE products ADD COLUMN wholesale_price_minor INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS scrap_phones(
+        id INTEGER PRIMARY KEY,
+        device TEXT NOT NULL,
+        seller TEXT,
+        seller_phone TEXT,
+        cost_minor INTEGER NOT NULL DEFAULT 0,
+        parts_desc TEXT,
+        status TEXT NOT NULL DEFAULT 'بانتظار التفكيك',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS scrap_parts(
+        id INTEGER PRIMARY KEY,
+        scrap_id INTEGER NOT NULL REFERENCES scrap_phones(id) ON DELETE CASCADE,
+        part_name TEXT NOT NULL,
+        qty INTEGER NOT NULL DEFAULT 1,
+        cost_minor INTEGER NOT NULL DEFAULT 0,
+        product_id INTEGER REFERENCES products(id) ON DELETE SET NULL
+      )
+    ''');
+  }
+
+  static Future<void> _migrateV4ToV5(Database db) async {
+    final tableInfo = await db.rawQuery("PRAGMA table_info(journal_entries)");
+    final hasAccountKey = tableInfo.any((r) => r['name'] == 'account_key');
+
+    if (tableInfo.isNotEmpty && !hasAccountKey) {
+      await db.execute('ALTER TABLE journal_entries RENAME TO journal_entries_legacy');
+    }
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS journal_entries(
+        id INTEGER PRIMARY KEY,
+        account_key TEXT NOT NULL,
+        account_name TEXT NOT NULL,
+        account_group TEXT NOT NULL DEFAULT '',
+        entry_type TEXT NOT NULL DEFAULT 'in',
+        amount_minor INTEGER NOT NULL DEFAULT 0,
+        delta_minor INTEGER NOT NULL DEFAULT 0,
+        description TEXT NOT NULL,
+        entry_date TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_journal_key ON journal_entries(account_key)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_journal_date ON journal_entries(entry_date)');
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
