@@ -1151,7 +1151,11 @@ class _ReportsTabState extends State<ReportsTab> {
         (sum, r) => sum + ((r['delta_minor'] as int?) ?? 0),
       );
 
-      final doc = pw.Document();
+      final arabicFont = await PdfGoogleFonts.cairoRegular();
+      final arabicBold = await PdfGoogleFonts.cairoBold();
+      final doc = pw.Document(
+        theme: pw.ThemeData.withFont(base: arabicFont, bold: arabicBold),
+      );
       doc.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,

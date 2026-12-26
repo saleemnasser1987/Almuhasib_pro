@@ -9,6 +9,30 @@ const _green = Color(0xFF00D99A);
 const _red = Color(0xFFFF2D55);
 const _blue = Color(0xFF2196F3);
 
+
+InputDecoration _darkFieldDeco({String? label, String? hint}) {
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    filled: true,
+    fillColor: const Color(0xFF0E1015),
+    labelStyle: const TextStyle(color: Colors.white70),
+    hintStyle: const TextStyle(color: Colors.white38),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.white12),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.white12),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Color(0xFFD4AF37), width: 1.5),
+    ),
+  );
+}
+
 class PartsScreen extends StatefulWidget {
   const PartsScreen({super.key});
 
