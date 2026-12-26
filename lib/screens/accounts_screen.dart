@@ -1,6 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/database/app_database.dart';
 import '../repositories/parties_repository.dart';
+
+const _bg = Color(0xFF090A0D);
+const _card = Color(0xFF13161D);
+const _card2 = Color(0xFF0E1015);
+const _gold = Color(0xFFD4AF37);
+const _green = Color(0xFF00D99A);
+const _red = Color(0xFFFF2D55);
+const _blue = Color(0xFF2196F3);
+
+// مفتاح الحساب مثل HTML تماماً: custom:ID | cust:ID | sup:ID | emp:ID
+class _AccOpt {
+  final String key;
+  final String group;
+  final String name;
+  final int balance;
+  final String kind;
+  final int id;
+
+  const _AccOpt({
+    required this.key,
+    required this.group,
+    required this.name,
+    required this.balance,
+    required this.kind,
+    required this.id,
+  });
+}
 
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({super.key});
@@ -20,702 +48,588 @@ class _AccountsScreenState extends State<AccountsScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('إدارة الحسابات'),
-          centerTitle: true,
-          bottom: TabBar(
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: _bg,
+          appBar: AppBar(
+            backgroundColor: _bg,
+            elevation: 0,
+            centerTitle: true,
+            title: const Text(
+              'الحسابات 📖',
+              style: TextStyle(color: _gold, fontWeight: FontWeight.bold),
+            ),
+            bottom: TabBar(
+              controller: _tab,
+              indicatorColor: _gold,
+              labelColor: _gold,
+              unselectedLabelColor: Colors.white70,
+              tabs: const [
+                Tab(text: 'قيود اليومية'),
+                Tab(text: 'دليل الحسابات'),
+                Tab(text: 'تقارير وطباعة'),
+              ],
+            ),
+          ),
+          body: TabBarView(
             controller: _tab,
-            tabs: const [
-              Tab(icon: Icon(Icons.account_balance), text: 'الحسابات'),
-              Tab(icon: Icon(Icons.receipt_long), text: 'السندات'),
-              Tab(icon: Icon(Icons.bar_chart), text: 'التقارير'),
+            children: const [
+              LedgerTab(),
+              DirectoryTab(),
+              ReportsTab(),
             ],
           ),
         ),
-        body: TabBarView(
-          controller: _tab,
-          children: const [
-            _AccountsTab(),
-            _VouchersTab(),
-            _ReportsTab(),
-          ],
-        ),
-      ),
-    );
-  }
+      );
 }
 
-// ============================================================
-// تبويب 1: الحسابات - بنك / صندوق / مصروفات / نثريات
-// الرصيد = مجموع القبض - مجموع الصرف من cash_transactions لنفس account_id
-// ============================================================
-class _AccountsTab extends StatefulWidget {
-  const _AccountsTab();
+// ================= 1. قيود اليومية - addJournalEntry() =================
+class LedgerTab extends StatefulWidget {
+  const LedgerTab({super.key});
 
   @override
-  State<_AccountsTab> createState() => _AccountsTabState();
+  State<LedgerTab> createState() => _LedgerTabState();
 }
 
-class _AccountsTabState extends State<_AccountsTab> {
-  List<Map<String, Object?>> _accounts = [];
-  bool _loading = true;
-  String _filter = 'الكل'; // الكل | بنك | صندوق | مصروفات | نثريات
+class _LedgerTabState extends State<LedgerTab> {
+  List<_AccOpt> _opts = [];
+  String? _key;
+  String _type = 'in';
+  DateTime _date = DateTime.now();
+  final _amount = TextEditingController();
+  final _desc = TextEditingController();
+  final _search = TextEditingController();
+  List<Map<String, Object?>> _entries = [];
+  Map<String, int> _summary = {};
 
   @override
   void initState() {
     super.initState();
     _load();
   }
-
-  Future<void> _load() async {
-    final db = await AppDatabase.instance.database;
-    final rows = await db.rawQuery('''
-      SELECT a.*,
-        COALESCE((
-          SELECT SUM(CASE WHEN ct.direction = 'in' THEN ct.amount_minor ELSE -ct.amount_minor END)
-          FROM cash_transactions ct
-          WHERE ct.account_id = a.id
-        ), 0) as balance_minor
-      FROM accounts a
-      ORDER BY a.name ASC
-    ''');
-    if (mounted) {
-      setState(() {
-        _accounts = rows;
-        _loading = false;
-      });
-    }
-  }
-
-  List<Map<String, Object?>> get _filtered {
-    if (_filter == 'الكل') return _accounts;
-    return _accounts.where((a) {
-      final name = ((a['name'] as String?) ?? '').toLowerCase();
-      final code = ((a['code'] as String?) ?? '').toLowerCase();
-      final type = (a['account_type'] as String?) ?? '';
-      if (_filter == 'بنك') return code.contains('bank') || name.contains('بنك');
-      if (_filter == 'صندوق') {
-        return code.contains('cash') ||
-            name.contains('صندوق') ||
-            name.contains('خزنة') ||
-            code == '1010';
-      }
-      if (_filter == 'مصروفات') return type == 'expense' && !name.contains('نثري');
-      if (_filter == 'نثريات') return name.contains('نثري');
-      return true;
-    }).toList();
-  }
-
-  Future<void> _addAccount() async {
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (_) => const _AddAccountDialog(),
-    );
-    if (created == true) _load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: ['الكل', 'بنك', 'صندوق', 'مصروفات', 'نثريات']
-                  .map(
-                    (f) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ChoiceChip(
-                        label: Text(f),
-                        selected: _filter == f,
-                        onSelected: (_) => setState(() => _filter = f),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-        ),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _filtered.isEmpty
-                  ? const Center(child: Text('لا توجد حسابات، أضف حساباً جديداً'))
-                  : ListView.builder(
-                      itemCount: _filtered.length,
-                      itemBuilder: (_, i) {
-                        final a = _filtered[i];
-                        final balance = (a['balance_minor'] as int? ?? 0);
-                        final type = (a['account_type'] as String?) ?? 'asset';
-                        final isExpense = type == 'expense';
-                        return Card(
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              child: Icon(
-                                isExpense
-                                    ? Icons.money_off
-                                    : Icons.account_balance_wallet,
-                              ),
-                            ),
-                            title: Text(
-                              (a['name'] as String?) ?? '',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            subtitle: Text(
-                              'الرمز: ${(a['code'] as String?) ?? ''}  •  النوع: ${_typeLabel(type)}\n'
-                              'الرصيد: ${(balance / 100).toStringAsFixed(2)} ر.ي',
-                            ),
-                            isThreeLine: true,
-                          ),
-                        );
-                      },
-                    ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton.icon(
-              onPressed: _addAccount,
-              icon: const Icon(Icons.add),
-              label: const Text('+ حساب جديد'),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _typeLabel(String t) => switch (t) {
-        'asset' => 'أصول (بنك / صندوق)',
-        'liability' => 'التزام',
-        'equity' => 'حقوق ملكية',
-        'income' => 'إيراد',
-        'expense' => 'مصروف',
-        _ => t,
-      };
-}
-
-class _AddAccountDialog extends StatefulWidget {
-  const _AddAccountDialog();
-
-  @override
-  State<_AddAccountDialog> createState() => _AddAccountDialogState();
-}
-
-class _AddAccountDialogState extends State<_AddAccountDialog> {
-  final _codeCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
-  String _kind = 'بنك'; // بنك | صندوق | مصروفات | نثريات
-  bool _saving = false;
 
   @override
   void dispose() {
-    _codeCtrl.dispose();
-    _nameCtrl.dispose();
+    _amount.dispose();
+    _desc.dispose();
+    _search.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
-    if (_codeCtrl.text.trim().isEmpty || _nameCtrl.text.trim().isEmpty) {
+  Future<void> _load() async {
+    final opts = await loadAccountOptions();
+    final db = await AppDatabase.instance.database;
+    final q = _search.text.trim().toLowerCase();
+    List<Map<String, Object?>> entries;
+    if (q.isEmpty) {
+      entries = await db.query('journal_entries', orderBy: 'id DESC', limit: 200);
+    } else {
+      entries = await db.query(
+        'journal_entries',
+        where:
+            'LOWER(description) LIKE ? OR LOWER(account_name) LIKE ? OR LOWER(account_group) LIKE ?',
+        whereArgs: ['%$q%', '%$q%', '%$q%'],
+        orderBy: 'id DESC',
+        limit: 200,
+      );
+    }
+
+    int daily = 0, mainBox = 0, banks = 0, petty = 0, cust = 0, sup = 0;
+    for (final o in opts) {
+      if (o.name == 'صندوق اليومية') daily = o.balance;
+      if (o.name == 'الصندوق الرئيسي') mainBox = o.balance;
+      if (o.group == 'بنك') banks += o.balance;
+      if (o.group == 'نثريات') petty += o.balance;
+      if (o.group == 'عميل') cust += o.balance;
+      if (o.group == 'تاجر') sup += o.balance;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _opts = opts;
+      _summary = {
+        'daily': daily,
+        'main': mainBox,
+        'banks': banks,
+        'petty': petty,
+        'cust': cust,
+        'sup': sup,
+      };
+      _entries = entries;
+      final validKeys = opts.map((e) => e.key).toSet();
+      if (_key == null || !validKeys.contains(_key)) {
+        _key = opts.isNotEmpty ? opts.first.key : null;
+      }
+    });
+  }
+
+  Future<void> _add() async {
+    final amount =
+        ((double.tryParse(_amount.text.trim().replaceAll(',', '.')) ?? 0) *
+                100)
+            .round();
+    if (_key == null || amount <= 0 || _desc.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ادخل الرمز والاسم')),
+        const SnackBar(content: Text('يرجى تعبئة جميع حقول القيد')),
       );
       return;
     }
-    setState(() => _saving = true);
-    try {
-      final db = await AppDatabase.instance.database;
-      await db.insert('accounts', {
-        'code': _codeCtrl.text.trim(),
-        'name': _nameCtrl.text.trim(),
-        'account_type': (_kind == 'بنك' || _kind == 'صندوق') ? 'asset' : 'expense',
-      });
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ: $e - الرمز مكرر؟')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('حساب جديد'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: _kind,
-              decoration: const InputDecoration(labelText: 'نوع الحساب'),
-              items: ['بنك', 'صندوق', 'مصروفات', 'نثريات']
-                  .map((k) => DropdownMenuItem(value: k, child: Text(k)))
-                  .toList(),
-              onChanged: (v) {
-                if (v == null) return;
-                setState(() {
-                  _kind = v;
-                  if (_kind == 'بنك') _codeCtrl.text = 'BANK-';
-                  if (_kind == 'صندوق') _codeCtrl.text = 'CASH-';
-                  if (_kind == 'مصروفات') _codeCtrl.text = 'EXP-';
-                  if (_kind == 'نثريات') _codeCtrl.text = 'PETTY-';
-                });
-              },
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _codeCtrl,
-              decoration: const InputDecoration(
-                labelText: 'رمز الحساب',
-                hintText: 'مثال: BANK-001',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'اسم الحساب',
-                hintText: 'مثال: بنك الكريمي - أو - صندوق المحل',
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('إلغاء'),
-        ),
-        ElevatedButton(
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'جاري...' : 'حفظ'),
-        ),
-      ],
+    final opt = _opts.firstWhere(
+      (o) => o.key == _key,
+      orElse: () => throw StateError('الحساب المحدد غير موجود'),
     );
-  }
-}
-
-// ============================================================
-// تبويب 2: السندات - سند قبض / سند صرف
-// البنك / الصندوق إجباري في الاثنين
-// قبض = in يزيد الرصيد، صرف = out ينقص الرصيد
-// ============================================================
-class _VouchersTab extends StatefulWidget {
-  const _VouchersTab();
-
-  @override
-  State<_VouchersTab> createState() => _VouchersTabState();
-}
-
-class _VouchersTabState extends State<_VouchersTab> {
-  List<Map<String, Object?>> _vouchers = [];
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
+    final delta = _type == 'in' ? amount : -amount;
     final db = await AppDatabase.instance.database;
-    final rows = await db.rawQuery('''
-      SELECT v.*,
-        CASE v.party_type
-          WHEN 'customer' THEN (SELECT name FROM customers WHERE id = v.party_id)
-          WHEN 'supplier' THEN (SELECT name FROM suppliers WHERE id = v.party_id)
-          WHEN 'employee' THEN (SELECT name FROM employees WHERE id = v.party_id)
-        END as party_name,
-        (SELECT name FROM accounts WHERE id = v.account_id) as account_name
-      FROM vouchers v ORDER BY v.id DESC LIMIT 200
-    ''');
-    if (mounted) {
-      setState(() {
-        _vouchers = rows;
-        _loading = false;
+    await db.transaction((txn) async {
+      await txn.insert('journal_entries', {
+        'account_key': _key,
+        'account_name': opt.name,
+        'account_group': opt.group,
+        'entry_type': _type,
+        'amount_minor': amount,
+        'delta_minor': delta,
+        'description': _desc.text.trim(),
+        'entry_date': _date.toIso8601String().substring(0, 10),
       });
+      if (opt.kind == 'custom') {
+        await txn.insert('cash_transactions', {
+          'direction': _type == 'in' ? 'in' : 'out',
+          'payment_method': 'cash',
+          'amount_minor': amount,
+          'account_id': opt.id,
+          'description': _desc.text.trim(),
+        });
+      }
+    });
+    _amount.clear();
+    _desc.clear();
+    await _load();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم ترحيل قيد اليومية')),
+      );
     }
-  }
-
-  Future<void> _openVoucher(String type) async {
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (_) => _VoucherDialog(voucherType: type),
-    );
-    if (created == true) _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
+    final validKeys = _opts.map((o) => o.key).toSet();
+    final safeKey = validKeys.contains(_key) ? _key : null;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        children: [
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
+            childAspectRatio: 2.2,
             children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _openVoucher('receipt'),
-                  icon: const Icon(Icons.download),
-                  label: const Text('سند قبض'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+              _sum('صندوق اليومية', _summary['daily'] ?? 0, _green),
+              _sum('الصندوق الرئيسي', _summary['main'] ?? 0, _gold),
+              _sum('البنوك', _summary['banks'] ?? 0, _blue),
+              _sum('نثريات المحل', _summary['petty'] ?? 0, _red),
+              _sum('العملاء', _summary['cust'] ?? 0, Colors.white),
+              _sum('التجار / الموردون', _summary['sup'] ?? 0, _gold),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              children: [
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'إضافة قيد يومية / حركة مالية',
+                    style: TextStyle(
+                      color: _gold,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: safeKey,
+                  dropdownColor: _card,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'الحساب',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
+                  items: _opts
+                      .map(
+                        (o) => DropdownMenuItem(
+                          value: o.key,
+                          child: Text(
+                            '[${o.group}] ${o.name} (${(o.balance / 100).toStringAsFixed(0)})',
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setState(() => _key = v),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _type,
+                        dropdownColor: _card,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          labelText: 'نوع القيد',
+                          labelStyle: TextStyle(color: Colors.white70),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'in',
+                            child: Text('وارد / مدين (+)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'out',
+                            child: Text('منصرف / دائن (-)'),
+                          ),
+                        ],
+                        onChanged: (v) => setState(() => _type = v ?? 'in'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final p = await showDatePicker(
+                            context: context,
+                            initialDate: _date,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2035),
+                          );
+                          if (p != null) setState(() => _date = p);
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 14,
+                            horizontal: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _card2,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${_date.year}/${_date.month}/${_date.day}',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _amount,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: const TextStyle(color: _green),
+                  decoration: const InputDecoration(
+                    labelText: 'المبلغ',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _desc,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'البيان / الوصف',
+                    hintText: 'مثال: سحب نثريات، راتب موظف، إيداع بنك...',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    hintStyle: TextStyle(color: Colors.white38),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _gold,
+                      foregroundColor: Colors.black,
+                    ),
+                    onPressed: _add,
+                    child: const Text('ترحيل القيد'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              const Text(
+                'سجل قيود اليومية',
+                style: TextStyle(
+                  color: _green,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _openVoucher('payment'),
-                  icon: const Icon(Icons.upload),
-                  label: const Text('سند صرف'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => _load(),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    hintText: 'بحث في البيان أو اسم الحساب...',
+                    hintStyle: TextStyle(color: Colors.white38),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-        ),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _vouchers.isEmpty
-                  ? const Center(child: Text('لا توجد سندات'))
-                  : ListView.builder(
-                      itemCount: _vouchers.length,
-                      itemBuilder: (_, i) {
-                        final v = _vouchers[i];
-                        final isReceipt = v['voucher_type'] == 'receipt';
-                        return Card(
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: isReceipt
-                                  ? Colors.green.shade100
-                                  : Colors.red.shade100,
-                              child: Icon(
-                                isReceipt ? Icons.download : Icons.upload,
-                                color: isReceipt ? Colors.green : Colors.red,
+          const SizedBox(height: 10),
+          ...(_entries.isEmpty
+              ? [
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Text(
+                        'لا توجد قيود يومية مسجلة بعد',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ),
+                ]
+              : _entries.map((je) {
+                  final isIn = je['entry_type'] == 'in';
+                  final amountMinor = (je['amount_minor'] as int?) ?? 0;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: _card,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${je['account_name'] ?? ''} (${je['account_group'] ?? ''})',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                            ),
-                            title: Text(
-                              '${(v['voucher_number'] as String?) ?? ''}  •  ${(v['party_name'] as String?) ?? 'بدون طرف'}',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            subtitle: Text(
-                              '${(v['description'] as String?) ?? ''}\n${(v['account_name'] as String?) ?? 'بدون بنك / صندوق'}  •  ${(v['created_at'] as String?) ?? ''}',
-                            ),
-                            isThreeLine: true,
-                            trailing: Text(
-                              '${(((v['amount_minor'] as int?) ?? 0) / 100).toStringAsFixed(2)} ر.ي',
-                              style: TextStyle(
-                                color: isReceipt ? Colors.green : Colors.red,
-                                fontWeight: FontWeight.bold,
+                              Text(
+                                '${je['description'] ?? ''} • ${je['entry_date'] ?? ''}',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
                               ),
-                            ),
+                            ],
                           ),
-                        );
-                      },
+                        ),
+                        Text(
+                          '${isIn ? '+' : '-'}${(amountMinor / 100).toStringAsFixed(0)}',
+                          style: TextStyle(
+                            color: isIn ? _green : _red,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
-        ),
-      ],
+                  );
+                })),
+        ],
+      ),
     );
   }
-}
 
-class _VoucherDialog extends StatefulWidget {
-  final String voucherType; // receipt | payment
-  const _VoucherDialog({required this.voucherType});
-
-  @override
-  State<_VoucherDialog> createState() => _VoucherDialogState();
-}
-
-class _VoucherDialogState extends State<_VoucherDialog> {
-  final _repo = PartiesRepository();
-  final _amountCtrl = TextEditingController();
-  final _descCtrl = TextEditingController();
-  String _partyType = 'customer';
-  List<PartyRecord> _parties = [];
-  int? _partyId;
-  String _paymentMethod = 'cash';
-  int? _accountId;
-  List<Map<String, Object?>> _accounts = [];
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadParties();
-    _loadAccounts();
-  }
-
-  @override
-  void dispose() {
-    _amountCtrl.dispose();
-    _descCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadParties() async {
-    final list = switch (_partyType) {
-      'supplier' => await _repo.getSuppliers(),
-      'employee' => await _repo.getEmployees(),
-      _ => await _repo.getCustomers(),
-    };
-    if (mounted) {
-      setState(() {
-        _parties = list;
-        _partyId = null;
-      });
-    }
-  }
-
-  Future<void> _loadAccounts() async {
-    final db = await AppDatabase.instance.database;
-    final rows = await db.query(
-      'accounts',
-      where: "account_type = 'asset'",
-      orderBy: 'name ASC',
-    );
-    if (mounted) setState(() => _accounts = rows);
-  }
-
-  Future<void> _save() async {
-    final amount =
-        ((double.tryParse(_amountCtrl.text.trim().replaceAll(',', '.')) ?? 0) *
-                100)
-            .round();
-
-    if (_partyId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اختر الطرف أولاً: عميل / مورد / موظف')),
-      );
-      return;
-    }
-    if (_accountId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('⚠️ لازم تختار البنك أو الصندوق، لا يمكن حفظ السند بدونه'),
+  Widget _sum(String label, int bal, Color c) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(16),
         ),
-      );
-      return;
-    }
-    if (amount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ادخل مبلغ أكبر من صفر')),
-      );
-      return;
-    }
-
-    if (widget.voucherType == 'payment') {
-      final dbCheck = await AppDatabase.instance.database;
-      final balRows = await dbCheck.rawQuery(
-        "SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END), 0) as bal "
-        "FROM cash_transactions WHERE account_id = ?",
-        [_accountId],
-      );
-      final balance = (balRows.first['bal'] as int? ?? 0);
-      if (amount > balance) {
-        if (!mounted) return;
-        final proceed = await showDialog<bool>(
-          context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('الرصيد لا يكفي'),
-            content: Text(
-              'رصيد هذا الحساب: ${(balance / 100).toStringAsFixed(2)} ر.ي\n'
-              'المبلغ المطلوب صرفه: ${(amount / 100).toStringAsFixed(2)} ر.ي\n'
-              'هل تريد المتابعة رغم ذلك؟',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('إلغاء'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('متابعة'),
-              ),
-            ],
-          ),
-        );
-        if (proceed != true) return;
-      }
-    }
-
-    setState(() => _saving = true);
-    try {
-      final db = await AppDatabase.instance.database;
-      await db.transaction((txn) async {
-        final prefix = widget.voucherType == 'receipt' ? 'R' : 'P';
-        final count = await txn.rawQuery(
-          'SELECT COUNT(*) as c FROM vouchers WHERE voucher_type = ?',
-          [widget.voucherType],
-        );
-        final n = ((count.first['c'] as int?) ?? 0) + 1;
-        final voucherNumber = '$prefix-$n';
-
-        await txn.insert('vouchers', {
-          'voucher_number': voucherNumber,
-          'voucher_type': widget.voucherType,
-          'party_type': _partyType,
-          'party_id': _partyId,
-          'payment_method': _paymentMethod,
-          'amount_minor': amount,
-          'account_id': _accountId,
-          'description':
-              _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
-        });
-
-        await txn.insert('cash_transactions', {
-          'direction': widget.voucherType == 'receipt' ? 'in' : 'out',
-          'payment_method': _paymentMethod,
-          'amount_minor': amount,
-          'account_id': _accountId,
-          'description': _descCtrl.text.trim().isEmpty
-              ? voucherNumber
-              : _descCtrl.text.trim(),
-        });
-      });
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isReceipt = widget.voucherType == 'receipt';
-    final partyIds = _parties.map((p) => p.id).whereType<int>().toSet();
-    final safePartyId = partyIds.contains(_partyId) ? _partyId : null;
-    final accountIds = _accounts.map((a) => a['id']).whereType<int>().toSet();
-    final safeAccountId = accountIds.contains(_accountId) ? _accountId : null;
-
-    return AlertDialog(
-      title: Text(isReceipt ? 'سند قبض جديد' : 'سند صرف جديد'),
-      content: SingleChildScrollView(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DropdownButtonFormField<String>(
-              initialValue: _partyType,
-              decoration: const InputDecoration(labelText: 'نوع الطرف'),
-              items: const [
-                DropdownMenuItem(value: 'customer', child: Text('عميل')),
-                DropdownMenuItem(value: 'supplier', child: Text('مورد')),
-                DropdownMenuItem(value: 'employee', child: Text('موظف')),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                setState(() => _partyType = v);
-                _loadParties();
-              },
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<int?>(
-              initialValue: safePartyId,
-              decoration: const InputDecoration(labelText: 'الطرف'),
-              items: _parties
-                  .where((p) => p.id != null)
-                  .map((p) => DropdownMenuItem<int?>(value: p.id, child: Text(p.name)))
-                  .toList(),
-              onChanged: (v) => setState(() => _partyId = v),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<int?>(
-              initialValue: safeAccountId,
-              decoration: const InputDecoration(
-                labelText: 'البنك / الصندوق * إجباري',
-                hintText: 'اختر من أين استلمت / صرفت',
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
               ),
-              items: _accounts
-                  .where((a) => a['id'] is int)
-                  .map(
-                    (a) => DropdownMenuItem<int?>(
-                      value: a['id'] as int,
-                      child: Text((a['name'] as String?) ?? ''),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (v) => setState(() => _accountId = v),
             ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: _paymentMethod,
-              decoration: const InputDecoration(labelText: 'طريقة الدفع'),
-              items: const [
-                DropdownMenuItem(value: 'cash', child: Text('نقدي')),
-                DropdownMenuItem(value: 'bank', child: Text('بنكي')),
-              ],
-              onChanged: (v) => setState(() => _paymentMethod = v ?? 'cash'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _amountCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'المبلغ (ر.ي)'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _descCtrl,
-              decoration: const InputDecoration(labelText: 'البيان / ملاحظات'),
+            const SizedBox(height: 4),
+            Text(
+              (bal / 100).toStringAsFixed(0),
+              style: TextStyle(
+                color: c,
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
             ),
           ],
         ),
+      );
+}
+
+// ================= دالة مشتركة: كل الحسابات مثل getAllAccountOptions() =================
+Future<List<_AccOpt>> loadAccountOptions() async {
+  final db = await AppDatabase.instance.database;
+  final repo = PartiesRepository();
+  final out = <_AccOpt>[];
+
+  final accs = await db.query('accounts', orderBy: 'name ASC');
+  for (final a in accs) {
+    final id = a['id'] as int;
+    final bal = await db.rawQuery(
+      "SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) as b FROM cash_transactions WHERE account_id=?",
+      [id],
+    );
+    String group = 'صندوق';
+    final code = ((a['code'] as String?) ?? '').toUpperCase();
+    final name = (a['name'] as String?) ?? '';
+    if (code.startsWith('BANK-')) {
+      group = 'بنك';
+    } else if (code.startsWith('PETTY')) {
+      group = 'نثريات';
+    } else if (code.startsWith('WALLET-')) {
+      group = 'محفظة';
+    } else if (name.contains('موظف')) {
+      group = 'موظف';
+    }
+    out.add(
+      _AccOpt(
+        key: 'custom:$id',
+        group: group,
+        name: name,
+        balance: (bal.first['b'] as int?) ?? 0,
+        kind: 'custom',
+        id: id,
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('إلغاء'),
-        ),
-        ElevatedButton(
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'جاري...' : 'حفظ'),
-        ),
-      ],
     );
   }
+
+  final customers = await repo.getCustomers();
+  for (final c in customers) {
+    final id = c.id;
+    if (id == null) continue;
+    final s = await db.rawQuery(
+      "SELECT COALESCE(SUM(total_minor-paid_minor),0) as d FROM sales WHERE party_type='customer' AND party_id=? AND status='posted'",
+      [id],
+    );
+    final v = await db.rawQuery(
+      "SELECT COALESCE(SUM(amount_minor),0) as x FROM vouchers WHERE voucher_type='receipt' AND party_type='customer' AND party_id=?",
+      [id],
+    );
+    final j = await db.rawQuery(
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      ['cust:$id'],
+    );
+    out.add(
+      _AccOpt(
+        key: 'cust:$id',
+        group: 'عميل',
+        name: c.name,
+        balance: c.openingBalanceMinor +
+            ((s.first['d'] as int?) ?? 0) -
+            ((v.first['x'] as int?) ?? 0) +
+            ((j.first['x'] as int?) ?? 0),
+        kind: 'cust',
+        id: id,
+      ),
+    );
+  }
+
+  final suppliers = await repo.getSuppliers();
+  for (final s in suppliers) {
+    final id = s.id;
+    if (id == null) continue;
+    final p = await db.rawQuery(
+      "SELECT COALESCE(SUM(total_minor-paid_minor),0) as d FROM purchases WHERE party_type='supplier' AND party_id=? AND status='posted'",
+      [id],
+    );
+    final v = await db.rawQuery(
+      "SELECT COALESCE(SUM(amount_minor),0) as x FROM vouchers WHERE voucher_type='payment' AND party_type='supplier' AND party_id=?",
+      [id],
+    );
+    final j = await db.rawQuery(
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      ['sup:$id'],
+    );
+    out.add(
+      _AccOpt(
+        key: 'sup:$id',
+        group: 'تاجر',
+        name: s.name,
+        balance: s.openingBalanceMinor +
+            ((p.first['d'] as int?) ?? 0) -
+            ((v.first['x'] as int?) ?? 0) +
+            ((j.first['x'] as int?) ?? 0),
+        kind: 'sup',
+        id: id,
+      ),
+    );
+  }
+
+  final emps = await repo.getEmployees();
+  for (final e in emps) {
+    final id = e.id;
+    if (id == null) continue;
+    final j = await db.rawQuery(
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      ['emp:$id'],
+    );
+    out.add(
+      _AccOpt(
+        key: 'emp:$id',
+        group: 'موظف',
+        name: e.name,
+        balance: e.openingBalanceMinor + ((j.first['x'] as int?) ?? 0),
+        kind: 'emp',
+        id: id,
+      ),
+    );
+  }
+  return out;
 }
 
-// ============================================================
-// تبويب 3: التقارير - ملخص أرصدة البنوك والصناديق والحركة النقدية
-// ============================================================
-class _ReportsTab extends StatefulWidget {
-  const _ReportsTab();
+// ================= 2. دليل الحسابات - addCustomAccount() =================
+class DirectoryTab extends StatefulWidget {
+  const DirectoryTab({super.key});
 
   @override
-  State<_ReportsTab> createState() => _ReportsTabState();
+  State<DirectoryTab> createState() => _DirectoryTabState();
 }
 
-class _ReportsTabState extends State<_ReportsTab> {
-  bool _loading = true;
-  int _totalInMinor = 0;
-  int _totalOutMinor = 0;
-  List<Map<String, Object?>> _assetBalances = [];
+class _DirectoryTabState extends State<DirectoryTab> {
+  String _group = 'بنك';
+  String _filter = 'ALL';
+  final _name = TextEditingController();
+  final _info = TextEditingController();
+  final _opening = TextEditingController(text: '0');
+  List<_AccOpt> _all = [];
 
   @override
   void initState() {
@@ -723,94 +637,585 @@ class _ReportsTabState extends State<_ReportsTab> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _name.dispose();
+    _info.dispose();
+    _opening.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
+    final o = await loadAccountOptions();
+    if (mounted) setState(() => _all = o);
+  }
+
+  Future<void> _add() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) return;
+    final opening =
+        ((double.tryParse(_opening.text.trim().replaceAll(',', '.')) ?? 0) *
+                100)
+            .round();
+    final repo = PartiesRepository();
     final db = await AppDatabase.instance.database;
-    final sums = await db.rawQuery('''
-      SELECT
-        COALESCE(SUM(CASE WHEN direction = 'in' THEN amount_minor ELSE 0 END), 0) AS total_in,
-        COALESCE(SUM(CASE WHEN direction = 'out' THEN amount_minor ELSE 0 END), 0) AS total_out
-      FROM cash_transactions
-    ''');
-    final assets = await db.rawQuery('''
-      SELECT a.id, a.code, a.name,
-        COALESCE((
-          SELECT SUM(CASE WHEN ct.direction = 'in' THEN ct.amount_minor ELSE -ct.amount_minor END)
-          FROM cash_transactions ct
-          WHERE ct.account_id = a.id
-        ), 0) AS balance_minor
-      FROM accounts a
-      WHERE a.account_type = 'asset'
-      ORDER BY a.name ASC
-    ''');
-    if (!mounted) return;
-    setState(() {
-      _totalInMinor = (sums.first['total_in'] as int?) ?? 0;
-      _totalOutMinor = (sums.first['total_out'] as int?) ?? 0;
-      _assetBalances = assets;
-      _loading = false;
-    });
+
+    if (_group == 'عميل') {
+      await repo.addCustomer(
+        name: name,
+        phone: _info.text.trim(),
+        openingBalanceMinor: opening,
+      );
+    } else if (_group == 'تاجر') {
+      await repo.addSupplier(
+        name: name,
+        phone: _info.text.trim(),
+        openingBalanceMinor: opening,
+      );
+    } else if (_group == 'موظف') {
+      await repo.addEmployee(
+        name: name,
+        phone: _info.text.trim(),
+        openingBalanceMinor: opening,
+      );
+    } else {
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final code = _group == 'بنك'
+          ? 'BANK-$ts'
+          : _group == 'نثريات'
+              ? 'PETTY-$ts'
+              : 'CASH-$ts';
+      final id = await db.insert('accounts', {
+        'code': code,
+        'name': _info.text.trim().isEmpty ? name : '$name - ${_info.text.trim()}',
+        'account_type': 'asset',
+      });
+      if (opening > 0) {
+        await db.insert('cash_transactions', {
+          'direction': 'in',
+          'payment_method': 'cash',
+          'amount_minor': opening,
+          'account_id': id,
+          'description': 'رصيد افتتاحي',
+        });
+        await db.insert('journal_entries', {
+          'account_key': 'custom:$id',
+          'account_name': name,
+          'account_group': _group,
+          'entry_type': 'in',
+          'amount_minor': opening,
+          'delta_minor': opening,
+          'description': 'رصيد افتتاحي',
+          'entry_date': DateTime.now().toIso8601String().substring(0, 10),
+        });
+      }
+    }
+    _name.clear();
+    _info.clear();
+    _opening.text = '0';
+    await _load();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم إضافة الحساب بنجاح')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    final netMinor = _totalInMinor - _totalOutMinor;
-
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.all(12),
+    final list =
+        _all.where((o) => _filter == 'ALL' || o.group == _filter).toList();
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(14),
+      child: Column(
         children: [
-          Card(
-            child: ListTile(
-              title: const Text('إجمالي المقبوضات (IN)'),
-              trailing: Text(
-                '${(_totalInMinor / 100).toStringAsFixed(2)} ر.ي',
-                style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              children: [
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'إضافة حساب جديد',
+                    style: TextStyle(
+                      color: _gold,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _group,
+                  dropdownColor: _card,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'المجموعة',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'بنك', child: Text('بنك')),
+                    DropdownMenuItem(value: 'موظف', child: Text('موظف')),
+                    DropdownMenuItem(value: 'نثريات', child: Text('نثريات المحل')),
+                    DropdownMenuItem(value: 'صندوق', child: Text('صندوق')),
+                    DropdownMenuItem(value: 'عميل', child: Text('عميل')),
+                    DropdownMenuItem(value: 'تاجر', child: Text('تاجر / مورد')),
+                  ],
+                  onChanged: (v) => setState(() => _group = v ?? 'بنك'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _name,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'اسم الحساب *',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _info,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'رقم الحساب أو الجوال (اختياري)',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _opening,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: const TextStyle(color: _green),
+                  decoration: const InputDecoration(
+                    labelText: 'رصيد افتتاحي',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _gold,
+                      foregroundColor: Colors.black,
+                    ),
+                    onPressed: _add,
+                    child: const Text('حفظ الحساب'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final f in [
+                'ALL',
+                'صندوق',
+                'بنك',
+                'عميل',
+                'تاجر',
+                'موظف',
+                'نثريات',
+              ])
+                ChoiceChip(
+                  label: Text(
+                    f == 'ALL'
+                        ? 'الكل'
+                        : f == 'تاجر'
+                            ? 'التجار'
+                            : f == 'صندوق'
+                                ? 'الصناديق'
+                                : f == 'بنك'
+                                    ? 'البنوك'
+                                    : f == 'عميل'
+                                        ? 'العملاء'
+                                        : f == 'موظف'
+                                            ? 'الموظفون'
+                                            : 'النثريات',
+                  ),
+                  selected: _filter == f,
+                  selectedColor: _gold,
+                  labelStyle: TextStyle(
+                    color: _filter == f ? Colors.black : Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  onSelected: (_) => setState(() => _filter = f),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...list.map(
+            (o) => Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _card,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _gold.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            o.group,
+                            style: const TextStyle(
+                              color: _gold,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          o.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '${(o.balance / 100).toStringAsFixed(0)} ر.ي',
+                    style: TextStyle(
+                      color: o.balance >= 0 ? _green : _red,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          Card(
-            child: ListTile(
-              title: const Text('إجمالي المصروفات (OUT)'),
-              trailing: Text(
-                '${(_totalOutMinor / 100).toStringAsFixed(2)} ر.ي',
-                style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
-              ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= 3. تقارير وطباعة حسب التاريخ =================
+class ReportsTab extends StatefulWidget {
+  const ReportsTab({super.key});
+
+  @override
+  State<ReportsTab> createState() => _ReportsTabState();
+}
+
+class _ReportsTabState extends State<ReportsTab> {
+  List<_AccOpt> _opts = [];
+  String? _selectedKey;
+  DateTime _fromDate = DateTime.now().subtract(const Duration(days: 30));
+  DateTime _toDate = DateTime.now();
+  List<Map<String, Object?>> _statement = [];
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    final opts = await loadAccountOptions();
+    if (!mounted) return;
+    setState(() {
+      _opts = opts;
+      _selectedKey = opts.isNotEmpty ? opts.first.key : null;
+    });
+    await _loadStatement();
+  }
+
+  Future<void> _loadStatement() async {
+    if (_selectedKey == null) return;
+    setState(() => _loading = true);
+    final db = await AppDatabase.instance.database;
+    final fromStr = _fromDate.toIso8601String().substring(0, 10);
+    final toStr = _toDate.toIso8601String().substring(0, 10);
+    final rows = await db.query(
+      'journal_entries',
+      where: 'account_key = ? AND entry_date >= ? AND entry_date <= ?',
+      whereArgs: [_selectedKey, fromStr, toStr],
+      orderBy: 'entry_date ASC, id ASC',
+    );
+    if (!mounted) return;
+    setState(() {
+      _statement = rows;
+      _loading = false;
+    });
+  }
+
+  Future<void> _copyStatement() async {
+    final opt = _opts.firstWhere(
+      (o) => o.key == _selectedKey,
+      orElse: () => const _AccOpt(
+        key: '',
+        group: '',
+        name: 'حساب',
+        balance: 0,
+        kind: '',
+        id: 0,
+      ),
+    );
+    final buf = StringBuffer()
+      ..writeln('كشف حساب: ${opt.name} (${opt.group})')
+      ..writeln(
+        'الفترة: ${_fromDate.toIso8601String().substring(0, 10)} إلى ${_toDate.toIso8601String().substring(0, 10)}',
+      )
+      ..writeln('الرصيد الحالي: ${(opt.balance / 100).toStringAsFixed(2)} ر.ي')
+      ..writeln('----------------------------------------');
+    for (final r in _statement) {
+      final isIn = r['entry_type'] == 'in';
+      final amt = ((r['amount_minor'] as int?) ?? 0) / 100;
+      buf.writeln(
+        '${r['entry_date']} | ${isIn ? '+' : '-'}${amt.toStringAsFixed(2)} | ${r['description'] ?? ''}',
+      );
+    }
+    await Clipboard.setData(ClipboardData(text: buf.toString()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم نسخ كشف الحساب للطباعة أو المشاركة')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final validKeys = _opts.map((o) => o.key).toSet();
+    final safeKey = validKeys.contains(_selectedKey) ? _selectedKey : null;
+    final totalDelta = _statement.fold<int>(
+      0,
+      (sum, r) => sum + ((r['delta_minor'] as int?) ?? 0),
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(18),
             ),
-          ),
-          Card(
-            child: ListTile(
-              title: const Text('صافي الحركة النقدية'),
-              trailing: Text(
-                '${(netMinor / 100).toStringAsFixed(2)} ر.ي',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
+            child: Column(
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: safeKey,
+                  dropdownColor: _card,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'اختر الحساب',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
+                  items: _opts
+                      .map(
+                        (o) => DropdownMenuItem(
+                          value: o.key,
+                          child: Text('[${o.group}] ${o.name}'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    setState(() => _selectedKey = v);
+                    _loadStatement();
+                  },
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final p = await showDatePicker(
+                            context: context,
+                            initialDate: _fromDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2035),
+                          );
+                          if (p != null) {
+                            setState(() => _fromDate = p);
+                            _loadStatement();
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _card2,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            'من: ${_fromDate.toIso8601String().substring(0, 10)}',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final p = await showDatePicker(
+                            context: context,
+                            initialDate: _toDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2035),
+                          );
+                          if (p != null) {
+                            setState(() => _toDate = p);
+                            _loadStatement();
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _card2,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            'إلى: ${_toDate.toIso8601String().substring(0, 10)}',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _gold,
+                          foregroundColor: Colors.black,
+                        ),
+                        onPressed: _loadStatement,
+                        icon: const Icon(Icons.search),
+                        label: const Text('عرض الكشف'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _blue,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: _copyStatement,
+                        icon: const Icon(Icons.copy),
+                        label: const Text('نسخ للطباعة'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'أرصدة البنوك والصناديق',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          if (_assetBalances.isEmpty)
-            const Card(
-              child: ListTile(title: Text('لا توجد حسابات أصول مسجلة')),
-            )
-          else
-            ..._assetBalances.map(
-              (a) => Card(
-                child: ListTile(
-                  title: Text((a['name'] as String?) ?? ''),
-                  subtitle: Text('الرمز: ${(a['code'] as String?) ?? ''}'),
-                  trailing: Text(
-                    '${(((a['balance_minor'] as int?) ?? 0) / 100).toStringAsFixed(2)} ر.ي',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'صافي حركة الفترة',
+                  style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  '${(totalDelta / 100).toStringAsFixed(2)} ر.ي',
+                  style: TextStyle(
+                    color: totalDelta >= 0 ? _green : _red,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
                   ),
                 ),
-              ),
+              ],
             ),
+          ),
+          const SizedBox(height: 10),
+          if (_loading)
+            const Center(child: CircularProgressIndicator())
+          else if (_statement.isEmpty)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Text(
+                  'لا توجد حركات في هذه الفترة',
+                  style: TextStyle(color: Colors.white70),
+                ),
+              ),
+            )
+          else
+            ..._statement.map((r) {
+              final isIn = r['entry_type'] == 'in';
+              final amt = ((r['amount_minor'] as int?) ?? 0) / 100;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _card,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            (r['description'] as String?) ?? '',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            '${r['entry_date'] ?? ''}',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '${isIn ? '+' : '-'}${amt.toStringAsFixed(0)}',
+                      style: TextStyle(
+                        color: isIn ? _green : _red,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );

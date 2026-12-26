@@ -248,10 +248,10 @@ class _PartsInventoryTabState extends State<PartsInventoryTab> {
           ...list.map((p) {
             final stockMilli = (p['stock_milli'] as int?) ?? 0;
             final qty = stockMilli / 1000;
-            final avgCost = p['avg_cost_minor'] as int?;
-            final lastCost = p['last_cost_minor'] as int?;
-            final cost = (avgCost ?? lastCost ?? 0) / 100;
-            final sell = ((p['sell_price_minor'] as int?) ?? 0) / 100;
+            final avgCost = (p['avg_cost_minor'] as int?);
+            final lastCost = (p['last_cost_minor'] as int?);
+            final cost = ((avgCost ?? lastCost ?? 0) / 100);
+            final sell = (((p['sell_price_minor'] as int?) ?? 0) / 100);
             final partName = (p['name'] as String?) ?? '';
             final partId = p['id'];
 
@@ -398,8 +398,9 @@ class _PartsInventoryTabState extends State<PartsInventoryTab> {
                                 ],
                               ),
                             );
-                            final addQty = (int.tryParse(c.text.trim()) ?? 1)
-                                .clamp(1, 1000000);
+                            final addQty =
+                                (int.tryParse(c.text.trim()) ?? 1)
+                                    .clamp(1, 1000000);
                             c.dispose();
                             if (ok == true) {
                               final db = await AppDatabase.instance.database;
