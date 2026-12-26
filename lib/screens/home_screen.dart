@@ -35,7 +35,8 @@ class HomeScreen extends StatelessWidget {
     final featured = [
       ('المبيعات', Icons.point_of_sale, _green, const SalesInvoiceScreen()),
       ('المشتريات', Icons.shopping_cart, _blue, const PurchaseInvoiceScreen()),
-      ('الحسابات', Icons.book_open, _gold, const AccountsScreen()),
+      // ✅ التصليح: menu_book بدل book_open اللي ما هو موجود
+      ('الحسابات', Icons.menu_book, _gold, const AccountsScreen()),
       ('الصيانة', Icons.build, _amber, const MaintenanceScreen()),
       ('قطع الغيار', Icons.build_circle, _green, const PartsScreen()),
       ('المخزون', Icons.inventory_2, _blue, const InventoryScreen()),
@@ -57,7 +58,7 @@ class HomeScreen extends StatelessWidget {
         'كشف طرف',
         Icons.account_box,
         _gold,
-        // ✅ التصليح: PartyType.customer بدل 'customer'، و const بقيت
+        // ✅ مصحح: PartyType.customer بدل 'customer'
         const PartyScreen(
           title: 'كشف حساب طرف',
           partyType: PartyType.customer,
