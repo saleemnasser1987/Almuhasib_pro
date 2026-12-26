@@ -1,79 +1,106 @@
 import 'package:flutter/material.dart';
-import '../repositories/settings_repository.dart';
-import '../theme/app_theme.dart';
-import 'sales_invoice_screen.dart';
-import 'purchase_invoice_screen.dart';
-import 'inventory_screen.dart';
-import 'customers_screen.dart';
-import 'suppliers_screen.dart';
-import 'cashbox_screen.dart';
-import 'expenses_screen.dart';
 import 'accounts_screen.dart';
-import 'company_activity_screen.dart';
-import 'reports_screen.dart';
-import 'settings_screen.dart';
+import 'maintenance_screen.dart';
+import 'parts_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      _MenuItem('فاتورة مبيعات', Icons.point_of_sale, () => const SalesInvoiceScreen()),
-      _MenuItem('فاتورة مشتريات', Icons.shopping_cart, () => const PurchaseInvoiceScreen()),
-      _MenuItem('المخزن', Icons.storefront, () => const InventoryScreen()),
-      _MenuItem('العملاء', Icons.people, () => const CustomersScreen()),
-      _MenuItem('الموردين', Icons.local_shipping, () => const SuppliersScreen()),
-      _MenuItem('الصندوق', Icons.account_balance_wallet, () => const CashboxScreen()),
-      _MenuItem('المصروفات', Icons.money_off, () => const ExpensesScreen()),
-      _MenuItem('إدارة الحسابات', Icons.account_balance, () => const AccountsScreen()),
-      _MenuItem('حركة الشركة', Icons.analytics, () => const CompanyActivityScreen()),
-      _MenuItem('التقارير', Icons.bar_chart, () => const ReportsScreen()),
-      _MenuItem('الإعدادات', Icons.settings, () => const SettingsScreen()),
+    const bg = Color(0xFF090A0D);
+    const card = Color(0xFF13161D);
+    const gold = Color(0xFFD4AF37);
+    const green = Color(0xFF00D99A);
+    const blue = Color(0xFF2196F3);
+
+    final tiles = [
+      (
+        title: 'إدارة الحسابات',
+        subtitle: 'قيود اليومية • دليل الحسابات • PDF',
+        icon: Icons.account_balance_wallet,
+        color: gold,
+        screen: const AccountsScreen(),
+      ),
+      (
+        title: 'ورشة الصيانة',
+        subtitle: 'صيانة الزبائن وجوالات المحل',
+        icon: Icons.build_circle,
+        color: green,
+        screen: const MaintenanceScreen(),
+      ),
+      (
+        title: 'قطع الغيار',
+        subtitle: 'المخزون والتشليح وتفكيك الجوالات',
+        icon: Icons.memory,
+        color: blue,
+        screen: const PartsScreen(),
+      ),
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: ValueListenableBuilder<AppSettings>(
-          valueListenable: SettingsRepository.instance.notifier,
-          builder: (_, settings, __) => Text(
-            settings.appLabel.trim().isEmpty ? AppTheme.appName : settings.appLabel,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: bg,
+        appBar: AppBar(
+          backgroundColor: bg,
+          elevation: 0,
+          centerTitle: true,
+          title: const Text(
+            'المحاسب برو',
+            style: TextStyle(color: gold, fontWeight: FontWeight.bold),
           ),
         ),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(14),
-        child: GridView.builder(
-          itemCount: items.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.25,
-          ),
-          itemBuilder: (context, index) {
-            final item = items[index];
+        body: ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: tiles.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, i) {
+            final t = tiles[i];
             return InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => item.page()),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => t.screen),
               ),
+              borderRadius: BorderRadius.circular(18),
               child: Container(
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.cardDark,
+                  color: card,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Colors.white12),
+                  border: Border.all(color: Colors.white10),
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Row(
                   children: [
-                    Icon(item.icon, size: 40, color: AppTheme.accentLight),
-                    const SizedBox(height: 10),
-                    Text(
-                      item.title,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: t.color.withValues(alpha: 0.16),
+                      child: Icon(t.icon, color: t.color),
                     ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            t.subtitle,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_left, color: gold),
                   ],
                 ),
               ),
@@ -83,11 +110,4 @@ class HomeScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _MenuItem {
-  final String title;
-  final IconData icon;
-  final Widget Function() page;
-  _MenuItem(this.title, this.icon, this.page);
 }

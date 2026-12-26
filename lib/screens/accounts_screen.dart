@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import '../core/database/app_database.dart';
 import '../repositories/parties_repository.dart';
 
@@ -10,9 +13,38 @@ const _gold = Color(0xFFD4AF37);
 const _green = Color(0xFF00D99A);
 const _red = Color(0xFFFF2D55);
 const _blue = Color(0xFF2196F3);
-const _amber = Color(0xFFFFB020);
 
-// مفتاح الحساب مثل HTML تماماً: custom:ID | cust:ID | sup:ID | emp:ID
+InputDecoration _darkInput({
+  String? labelText,
+  String? hintText,
+  Widget? prefixIcon,
+  EdgeInsetsGeometry? contentPadding,
+}) {
+  return InputDecoration(
+    labelText: labelText,
+    hintText: hintText,
+    prefixIcon: prefixIcon,
+    contentPadding: contentPadding ??
+        const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    labelStyle: const TextStyle(color: Colors.white70),
+    hintStyle: const TextStyle(color: Colors.white38),
+    filled: true,
+    fillColor: _card2,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.white12),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.white12),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: _gold, width: 1.5),
+    ),
+  );
+}
+
 class _AccOpt {
   final String key;
   final String group;
@@ -52,56 +84,74 @@ class _AccountsScreenState extends State<AccountsScreen>
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: _bg,
-        appBar: AppBar(
-          backgroundColor: _bg,
-          elevation: 0,
-          centerTitle: true,
-          title: const Text(
-            'الحسابات 📖',
-            style: TextStyle(color: _gold, fontWeight: FontWeight.bold),
-          ),
-          leading: IconButton(
-            icon: const Icon(Icons.close, color: _gold),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          bottom: TabBar(
-            controller: _tab,
-            indicatorColor: _gold,
-            labelColor: _gold,
-            unselectedLabelColor: Colors.white70,
-            labelStyle: const TextStyle(fontWeight: FontWeight.bold),
-            tabs: const [
-              Tab(text: 'قيود اليومية'),
-              Tab(text: 'دليل الحسابات'),
-              Tab(text: 'تقارير وطباعة'),
-            ],
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          canvasColor: _card,
+          inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: _card2,
+            labelStyle: const TextStyle(color: Colors.white70),
+            hintStyle: const TextStyle(color: Colors.white38),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Colors.white12),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Colors.white12),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: _gold, width: 1.5),
+            ),
           ),
         ),
-        body: TabBarView(
-          controller: _tab,
-          children: const [
-            LedgerTab(),
-            DirectoryTab(),
-            ReportsTab(),
-          ],
+        child: Scaffold(
+          backgroundColor: _bg,
+          appBar: AppBar(
+            backgroundColor: _bg,
+            elevation: 0,
+            centerTitle: true,
+            title: const Text(
+              'الحسابات 📖',
+              style: TextStyle(color: _gold, fontWeight: FontWeight.bold),
+            ),
+            leading: IconButton(
+              icon: const Icon(Icons.close, color: _gold),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            bottom: TabBar(
+              controller: _tab,
+              indicatorColor: _gold,
+              labelColor: _gold,
+              unselectedLabelColor: Colors.white70,
+              labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+              tabs: const [
+                Tab(text: 'قيود اليومية'),
+                Tab(text: 'دليل الحسابات'),
+                Tab(text: 'تقارير وطباعة'),
+              ],
+            ),
+          ),
+          body: TabBarView(
+            controller: _tab,
+            children: const [
+              LedgerTab(),
+              DirectoryTab(),
+              ReportsTab(),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-// =====================================================================
-// دالة مشتركة: كل الحسابات - نفس getAllAccountOptions() في HTML
-// customAccounts + customers + suppliers + employees
-// =====================================================================
 Future<List<_AccOpt>> loadAccountOptions() async {
   final db = await AppDatabase.instance.database;
   final repo = PartiesRepository();
   final out = <_AccOpt>[];
 
-  // 1. الحسابات المخصصة: صناديق / بنوك / نثريات / موظفين - من جدول accounts
   final accs = await db.query('accounts', orderBy: 'name ASC');
   for (final a in accs) {
     final accId = a['id'] as int?;
@@ -143,7 +193,6 @@ Future<List<_AccOpt>> loadAccountOptions() async {
     );
   }
 
-  // 2. العملاء - الرصيد = افتتاحي + فواتير آجلة - سندات قبض + قيود يومية
   final customers = await repo.getCustomers();
   for (final c in customers) {
     final id = c.id;
@@ -175,7 +224,6 @@ Future<List<_AccOpt>> loadAccountOptions() async {
     );
   }
 
-  // 3. الموردون / التجار - الرصيد = افتتاحي + مشتريات آجلة - سندات صرف + قيود
   final suppliers = await repo.getSuppliers();
   for (final s in suppliers) {
     final id = s.id;
@@ -207,7 +255,6 @@ Future<List<_AccOpt>> loadAccountOptions() async {
     );
   }
 
-  // 4. الموظفون - الرصيد = افتتاحي + قيود + سندات
   final emps = await repo.getEmployees();
   for (final e in emps) {
     final id = e.id;
@@ -237,10 +284,6 @@ Future<List<_AccOpt>> loadAccountOptions() async {
   return out;
 }
 
-// =====================================================================
-// تبويب 1: قيود اليومية - addJournalEntry() + renderJournalEntries()
-// + ملخص علوي renderAccounts()
-// =====================================================================
 class LedgerTab extends StatefulWidget {
   const LedgerTab({super.key});
 
@@ -485,18 +528,19 @@ class _LedgerTabState extends State<LedgerTab> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: safeKey,
+                  isExpanded: true,
                   dropdownColor: _card,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'الحساب',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
+                  iconEnabledColor: _gold,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: _darkInput(labelText: 'الحساب'),
                   items: _opts
                       .map(
                         (o) => DropdownMenuItem(
                           value: o.key,
                           child: Text(
                             '[${o.group}] ${o.name} (${(o.balance / 100).toStringAsFixed(0)})',
+                            style: const TextStyle(color: Colors.white),
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       )
@@ -509,20 +553,19 @@ class _LedgerTabState extends State<LedgerTab> {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: _type,
+                        isExpanded: true,
                         dropdownColor: _card,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(
-                          labelText: 'نوع القيد',
-                          labelStyle: TextStyle(color: Colors.white70),
-                        ),
+                        iconEnabledColor: _gold,
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
+                        decoration: _darkInput(labelText: 'نوع القيد'),
                         items: const [
                           DropdownMenuItem(
                             value: 'in',
-                            child: Text('وارد / مدين (+)'),
+                            child: Text('وارد / مدين (+)', style: TextStyle(color: Colors.white)),
                           ),
                           DropdownMenuItem(
                             value: 'out',
-                            child: Text('منصرف / دائن (-)'),
+                            child: Text('منصرف / دائن (-)', style: TextStyle(color: Colors.white)),
                           ),
                         ],
                         onChanged: (v) => setState(() => _type = v ?? 'in'),
@@ -549,6 +592,7 @@ class _LedgerTabState extends State<LedgerTab> {
                           decoration: BoxDecoration(
                             color: _card2,
                             borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.white12),
                           ),
                           child: Row(
                             children: [
@@ -575,33 +619,16 @@ class _LedgerTabState extends State<LedgerTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  style: const TextStyle(color: _green),
-                  decoration: const InputDecoration(
-                    labelText: 'المبلغ',
-                    labelStyle: TextStyle(color: Colors.white70),
-                    filled: true,
-                    fillColor: _card2,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12)),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
+                  style: const TextStyle(color: _green, fontWeight: FontWeight.bold),
+                  decoration: _darkInput(labelText: 'المبلغ'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _desc,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
+                  decoration: _darkInput(
                     labelText: 'البيان / الوصف',
                     hintText: 'مثال: سحب نثريات، راتب موظف، إيداع بنك...',
-                    labelStyle: TextStyle(color: Colors.white70),
-                    hintStyle: TextStyle(color: Colors.white38),
-                    filled: true,
-                    fillColor: _card2,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12)),
-                      borderSide: BorderSide.none,
-                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -640,18 +667,11 @@ class _LedgerTabState extends State<LedgerTab> {
                   controller: _search,
                   onChanged: (_) => _load(),
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
+                  decoration: _darkInput(
                     hintText: 'بحث في البيان أو اسم الحساب...',
-                    hintStyle: TextStyle(color: Colors.white38),
-                    contentPadding: EdgeInsets.symmetric(
+                    contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 10,
-                    ),
-                    filled: true,
-                    fillColor: _card,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12)),
-                      borderSide: BorderSide.none,
                     ),
                   ),
                 ),
@@ -757,9 +777,6 @@ class _LedgerTabState extends State<LedgerTab> {
       );
 }
 
-// =====================================================================
-// تبويب 2: دليل الحسابات - addCustomAccount()
-// =====================================================================
 class DirectoryTab extends StatefulWidget {
   const DirectoryTab({super.key});
 
@@ -896,19 +913,18 @@ class _DirectoryTabState extends State<DirectoryTab> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _group,
+                  isExpanded: true,
                   dropdownColor: _card,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'المجموعة',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
+                  iconEnabledColor: _gold,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: _darkInput(labelText: 'المجموعة'),
                   items: const [
-                    DropdownMenuItem(value: 'بنك', child: Text('بنك')),
-                    DropdownMenuItem(value: 'موظف', child: Text('موظف')),
-                    DropdownMenuItem(value: 'نثريات', child: Text('نثريات المحل')),
-                    DropdownMenuItem(value: 'صندوق', child: Text('صندوق')),
-                    DropdownMenuItem(value: 'عميل', child: Text('عميل')),
-                    DropdownMenuItem(value: 'تاجر', child: Text('تاجر / مورد')),
+                    DropdownMenuItem(value: 'بنك', child: Text('بنك', style: TextStyle(color: Colors.white))),
+                    DropdownMenuItem(value: 'موظف', child: Text('موظف', style: TextStyle(color: Colors.white))),
+                    DropdownMenuItem(value: 'نثريات', child: Text('نثريات المحل', style: TextStyle(color: Colors.white))),
+                    DropdownMenuItem(value: 'صندوق', child: Text('صندوق', style: TextStyle(color: Colors.white))),
+                    DropdownMenuItem(value: 'عميل', child: Text('عميل', style: TextStyle(color: Colors.white))),
+                    DropdownMenuItem(value: 'تاجر', child: Text('تاجر / مورد', style: TextStyle(color: Colors.white))),
                   ],
                   onChanged: (v) => setState(() => _group = v ?? 'بنك'),
                 ),
@@ -916,18 +932,14 @@ class _DirectoryTabState extends State<DirectoryTab> {
                 TextField(
                   controller: _name,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'اسم الحساب *',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
+                  decoration: _darkInput(labelText: 'اسم الحساب *'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _info,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
+                  decoration: _darkInput(
                     labelText: 'رقم الحساب أو الجوال (اختياري)',
-                    labelStyle: TextStyle(color: Colors.white70),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -936,11 +948,8 @@ class _DirectoryTabState extends State<DirectoryTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  style: const TextStyle(color: _green),
-                  decoration: const InputDecoration(
-                    labelText: 'رصيد افتتاحي',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
+                  style: const TextStyle(color: _green, fontWeight: FontWeight.bold),
+                  decoration: _darkInput(labelText: 'رصيد افتتاحي'),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -949,9 +958,13 @@ class _DirectoryTabState extends State<DirectoryTab> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _gold,
                       foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     onPressed: _add,
-                    child: const Text('حفظ الحساب'),
+                    child: const Text(
+                      'حفظ الحساب',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
               ],
@@ -989,6 +1002,7 @@ class _DirectoryTabState extends State<DirectoryTab> {
                   ),
                   selected: _filter == f,
                   selectedColor: _gold,
+                  backgroundColor: _card,
                   labelStyle: TextStyle(
                     color: _filter == f ? Colors.black : Colors.white,
                     fontWeight: FontWeight.bold,
@@ -1060,9 +1074,6 @@ class _DirectoryTabState extends State<DirectoryTab> {
   }
 }
 
-// =====================================================================
-// تبويب 3: تقارير وطباعة حسب التاريخ
-// =====================================================================
 class ReportsTab extends StatefulWidget {
   const ReportsTab({super.key});
 
@@ -1077,6 +1088,7 @@ class _ReportsTabState extends State<ReportsTab> {
   DateTime _toDate = DateTime.now();
   List<Map<String, Object?>> _statement = [];
   bool _loading = false;
+  bool _printing = false;
 
   @override
   void initState() {
@@ -1113,8 +1125,8 @@ class _ReportsTabState extends State<ReportsTab> {
     });
   }
 
-  Future<void> _copyStatement() async {
-    final opt = _opts.firstWhere(
+  _AccOpt _currentOpt() {
+    return _opts.firstWhere(
       (o) => o.key == _selectedKey,
       orElse: () => const _AccOpt(
         key: '',
@@ -1125,6 +1137,69 @@ class _ReportsTabState extends State<ReportsTab> {
         id: 0,
       ),
     );
+  }
+
+  Future<void> _printPdf() async {
+    if (_printing) return;
+    setState(() => _printing = true);
+    try {
+      final opt = _currentOpt();
+      final fromStr = _fromDate.toIso8601String().substring(0, 10);
+      final toStr = _toDate.toIso8601String().substring(0, 10);
+      final totalDelta = _statement.fold<int>(
+        0,
+        (sum, r) => sum + ((r['delta_minor'] as int?) ?? 0),
+      );
+
+      final doc = pw.Document();
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          textDirection: pw.TextDirection.rtl,
+          build: (context) => [
+            pw.Header(
+              level: 0,
+              child: pw.Text(
+                'كشف حساب: ${opt.name} (${opt.group})',
+                style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.Text('الفترة: من $fromStr إلى $toStr'),
+            pw.Text(
+              'الرصيد الحالي: ${(opt.balance / 100).toStringAsFixed(2)} ر.ي',
+            ),
+            pw.Text(
+              'صافي حركة الفترة: ${(totalDelta / 100).toStringAsFixed(2)} ر.ي',
+            ),
+            pw.SizedBox(height: 12),
+            pw.TableHelper.fromTextArray(
+              headers: const ['التاريخ', 'البيان', 'النوع', 'المبلغ'],
+              data: _statement.map((r) {
+                final isIn = r['entry_type'] == 'in';
+                final amt = ((r['amount_minor'] as int?) ?? 0) / 100;
+                return [
+                  '${r['entry_date'] ?? ''}',
+                  '${r['description'] ?? ''}',
+                  isIn ? 'وارد (+)' : 'منصرف (-)',
+                  '${isIn ? '+' : '-'}${amt.toStringAsFixed(2)}',
+                ];
+              }).toList(),
+            ),
+          ],
+        ),
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (format) async => doc.save(),
+        name: 'statement_${opt.name}_$fromStr.pdf',
+      );
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  Future<void> _copyStatement() async {
+    final opt = _currentOpt();
     final buf = StringBuffer()
       ..writeln('كشف حساب: ${opt.name} (${opt.group})')
       ..writeln(
@@ -1170,17 +1245,20 @@ class _ReportsTabState extends State<ReportsTab> {
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: safeKey,
+                  isExpanded: true,
                   dropdownColor: _card,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'اختر الحساب',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
+                  iconEnabledColor: _gold,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: _darkInput(labelText: 'اختر الحساب'),
                   items: _opts
                       .map(
                         (o) => DropdownMenuItem(
                           value: o.key,
-                          child: Text('[${o.group}] ${o.name}'),
+                          child: Text(
+                            '[${o.group}] ${o.name}',
+                            style: const TextStyle(color: Colors.white),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       )
                       .toList(),
@@ -1211,6 +1289,7 @@ class _ReportsTabState extends State<ReportsTab> {
                           decoration: BoxDecoration(
                             color: _card2,
                             borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.white12),
                           ),
                           child: Text(
                             'من: ${_fromDate.toIso8601String().substring(0, 10)}',
@@ -1239,6 +1318,7 @@ class _ReportsTabState extends State<ReportsTab> {
                           decoration: BoxDecoration(
                             color: _card2,
                             borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.white12),
                           ),
                           child: Text(
                             'إلى: ${_toDate.toIso8601String().substring(0, 10)}',
@@ -1267,15 +1347,28 @@ class _ReportsTabState extends State<ReportsTab> {
                     Expanded(
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _blue,
-                          foregroundColor: Colors.white,
+                          backgroundColor: _green,
+                          foregroundColor: Colors.black,
                         ),
-                        onPressed: _copyStatement,
-                        icon: const Icon(Icons.copy),
-                        label: const Text('نسخ للطباعة'),
+                        onPressed: _printing ? null : _printPdf,
+                        icon: const Icon(Icons.picture_as_pdf),
+                        label: Text(_printing ? 'جاري...' : 'طباعة PDF'),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _blue,
+                      side: const BorderSide(color: _blue),
+                    ),
+                    onPressed: _copyStatement,
+                    icon: const Icon(Icons.copy),
+                    label: const Text('نسخ نص الكشف'),
+                  ),
                 ),
               ],
             ),
