@@ -10,6 +10,7 @@ const _gold = Color(0xFFD4AF37);
 const _green = Color(0xFF00D99A);
 const _red = Color(0xFFFF2D55);
 const _blue = Color(0xFF2196F3);
+const _amber = Color(0xFFFFB020);
 
 // مفتاح الحساب مثل HTML تماماً: custom:ID | cust:ID | sup:ID | emp:ID
 class _AccOpt {
@@ -48,43 +49,198 @@ class _AccountsScreenState extends State<AccountsScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _bg,
+        appBar: AppBar(
           backgroundColor: _bg,
-          appBar: AppBar(
-            backgroundColor: _bg,
-            elevation: 0,
-            centerTitle: true,
-            title: const Text(
-              'الحسابات 📖',
-              style: TextStyle(color: _gold, fontWeight: FontWeight.bold),
-            ),
-            bottom: TabBar(
-              controller: _tab,
-              indicatorColor: _gold,
-              labelColor: _gold,
-              unselectedLabelColor: Colors.white70,
-              tabs: const [
-                Tab(text: 'قيود اليومية'),
-                Tab(text: 'دليل الحسابات'),
-                Tab(text: 'تقارير وطباعة'),
-              ],
-            ),
+          elevation: 0,
+          centerTitle: true,
+          title: const Text(
+            'الحسابات 📖',
+            style: TextStyle(color: _gold, fontWeight: FontWeight.bold),
           ),
-          body: TabBarView(
+          leading: IconButton(
+            icon: const Icon(Icons.close, color: _gold),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          bottom: TabBar(
             controller: _tab,
-            children: const [
-              LedgerTab(),
-              DirectoryTab(),
-              ReportsTab(),
+            indicatorColor: _gold,
+            labelColor: _gold,
+            unselectedLabelColor: Colors.white70,
+            labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+            tabs: const [
+              Tab(text: 'قيود اليومية'),
+              Tab(text: 'دليل الحسابات'),
+              Tab(text: 'تقارير وطباعة'),
             ],
           ),
         ),
-      );
+        body: TabBarView(
+          controller: _tab,
+          children: const [
+            LedgerTab(),
+            DirectoryTab(),
+            ReportsTab(),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-// ================= 1. قيود اليومية - addJournalEntry() =================
+// =====================================================================
+// دالة مشتركة: كل الحسابات - نفس getAllAccountOptions() في HTML
+// customAccounts + customers + suppliers + employees
+// =====================================================================
+Future<List<_AccOpt>> loadAccountOptions() async {
+  final db = await AppDatabase.instance.database;
+  final repo = PartiesRepository();
+  final out = <_AccOpt>[];
+
+  // 1. الحسابات المخصصة: صناديق / بنوك / نثريات / موظفين - من جدول accounts
+  final accs = await db.query('accounts', orderBy: 'name ASC');
+  for (final a in accs) {
+    final id = a['id'] as int?;
+    if (id == null) continue;
+    final bal = await db.rawQuery(
+      "SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) as b FROM cash_transactions WHERE account_id=?",
+      [id],
+    );
+    String group = 'صندوق';
+    final code = ((a['code'] as String?) ?? '').toUpperCase();
+    final rawName = (a['name'] as String?) ?? '';
+    final name = rawName.toLowerCase();
+    if (code.startsWith('BANK-') ||
+        name.contains('بنك') ||
+        name.contains('bank')) {
+      group = 'بنك';
+    } else if (code.startsWith('PETTY') ||
+        name.contains('نثريات') ||
+        name.contains('نثري')) {
+      group = 'نثريات';
+    } else if (code.startsWith('WALLET-') ||
+        name.contains('محفظة') ||
+        name.contains('جيب') ||
+        name.contains('ون كاش') ||
+        name.contains('فلوسك')) {
+      group = 'بنك';
+    } else if (name.contains('موظف') || name.contains('فني')) {
+      group = 'موظف';
+    }
+    out.add(
+      _AccOpt(
+        key: 'custom:$id',
+        group: group,
+        name: rawName,
+        balance: (bal.first['b'] as int?) ?? 0,
+        kind: 'custom',
+        id: id,
+      ),
+    );
+  }
+
+  // 2. العملاء - الرصيد = افتتاحي + فواتير آجلة - سندات قبض + قيود يومية
+  final customers = await repo.getCustomers();
+  for (final c in customers) {
+    final id = c.id;
+    if (id == null) continue;
+    final s = await db.rawQuery(
+      "SELECT COALESCE(SUM(total_minor-paid_minor),0) as d FROM sales WHERE party_type='customer' AND party_id=? AND status='posted'",
+      [id],
+    );
+    final v = await db.rawQuery(
+      "SELECT COALESCE(SUM(amount_minor),0) as x FROM vouchers WHERE voucher_type='receipt' AND party_type='customer' AND party_id=?",
+      [id],
+    );
+    final j = await db.rawQuery(
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      ['cust:$id'],
+    );
+    out.add(
+      _AccOpt(
+        key: 'cust:$id',
+        group: 'عميل',
+        name: c.name,
+        balance: c.openingBalanceMinor +
+            ((s.first['d'] as int?) ?? 0) -
+            ((v.first['x'] as int?) ?? 0) +
+            ((j.first['x'] as int?) ?? 0),
+        kind: 'cust',
+        id: id,
+      ),
+    );
+  }
+
+  // 3. الموردون / التجار - الرصيد = افتتاحي + مشتريات آجلة - سندات صرف + قيود
+  final suppliers = await repo.getSuppliers();
+  for (final s in suppliers) {
+    final id = s.id;
+    if (id == null) continue;
+    final p = await db.rawQuery(
+      "SELECT COALESCE(SUM(total_minor-paid_minor),0) as d FROM purchases WHERE party_type='supplier' AND party_id=? AND status='posted'",
+      [id],
+    );
+    final v = await db.rawQuery(
+      "SELECT COALESCE(SUM(amount_minor),0) as x FROM vouchers WHERE voucher_type='payment' AND party_type='supplier' AND party_id=?",
+      [id],
+    );
+    final j = await db.rawQuery(
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      ['sup:$id'],
+    );
+    out.add(
+      _AccOpt(
+        key: 'sup:$id',
+        group: 'تاجر',
+        name: s.name,
+        balance: s.openingBalanceMinor +
+            ((p.first['d'] as int?) ?? 0) -
+            ((v.first['x'] as int?) ?? 0) +
+            ((j.first['x'] as int?) ?? 0),
+        kind: 'sup',
+        id: id,
+      ),
+    );
+  }
+
+  // 4. الموظفون - الرصيد = افتتاحي + قيود + سندات
+  final emps = await repo.getEmployees();
+  for (final e in emps) {
+    final id = e.id;
+    if (id == null) continue;
+    final j = await db.rawQuery(
+      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
+      ['emp:$id'],
+    );
+    final v = await db.rawQuery(
+      "SELECT COALESCE(SUM(CASE WHEN voucher_type='payment' THEN amount_minor ELSE -amount_minor END),0) as x FROM vouchers WHERE party_type='employee' AND party_id=?",
+      [id],
+    );
+    out.add(
+      _AccOpt(
+        key: 'emp:$id',
+        group: 'موظف',
+        name: e.name,
+        balance: e.openingBalanceMinor +
+            ((j.first['x'] as int?) ?? 0) +
+            ((v.first['x'] as int?) ?? 0),
+        kind: 'emp',
+        id: id,
+      ),
+    );
+  }
+
+  return out;
+}
+
+// =====================================================================
+// تبويب 1: قيود اليومية - addJournalEntry() + renderJournalEntries()
+// + ملخص علوي renderAccounts()
+// =====================================================================
 class LedgerTab extends StatefulWidget {
   const LedgerTab({super.key});
 
@@ -120,15 +276,14 @@ class _LedgerTabState extends State<LedgerTab> {
   Future<void> _load() async {
     final opts = await loadAccountOptions();
     final db = await AppDatabase.instance.database;
-    final q = _search.text.trim().toLowerCase();
+    final q = _search.text.trim();
     List<Map<String, Object?>> entries;
     if (q.isEmpty) {
       entries = await db.query('journal_entries', orderBy: 'id DESC', limit: 200);
     } else {
       entries = await db.query(
         'journal_entries',
-        where:
-            'LOWER(description) LIKE ? OR LOWER(account_name) LIKE ? OR LOWER(account_group) LIKE ?',
+        where: 'description LIKE ? OR account_name LIKE ? OR account_group LIKE ?',
         whereArgs: ['%$q%', '%$q%', '%$q%'],
         orderBy: 'id DESC',
         limit: 200,
@@ -157,8 +312,8 @@ class _LedgerTabState extends State<LedgerTab> {
         'sup': sup,
       };
       _entries = entries;
-      final validKeys = opts.map((e) => e.key).toSet();
-      if (_key == null || !validKeys.contains(_key)) {
+      if (_key == null && opts.isNotEmpty) _key = opts.first.key;
+      if (_key != null && !opts.any((o) => o.key == _key)) {
         _key = opts.isNotEmpty ? opts.first.key : null;
       }
     });
@@ -169,18 +324,29 @@ class _LedgerTabState extends State<LedgerTab> {
         ((double.tryParse(_amount.text.trim().replaceAll(',', '.')) ?? 0) *
                 100)
             .round();
-    if (_key == null || amount <= 0 || _desc.text.trim().isEmpty) {
+    if (_key == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى تعبئة جميع حقول القيد')),
+        const SnackBar(content: Text('اختر الحساب أولاً')),
       );
       return;
     }
-    final opt = _opts.firstWhere(
-      (o) => o.key == _key,
-      orElse: () => throw StateError('الحساب المحدد غير موجود'),
-    );
+    if (amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ادخل مبلغ أكبر من صفر')),
+      );
+      return;
+    }
+    if (_desc.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اكتب البيان / الوصف')),
+      );
+      return;
+    }
+
+    final opt = _opts.firstWhere((o) => o.key == _key);
     final delta = _type == 'in' ? amount : -amount;
     final db = await AppDatabase.instance.database;
+
     await db.transaction((txn) async {
       await txn.insert('journal_entries', {
         'account_key': _key,
@@ -202,6 +368,7 @@ class _LedgerTabState extends State<LedgerTab> {
         });
       }
     });
+
     _amount.clear();
     _desc.clear();
     await _load();
@@ -210,6 +377,56 @@ class _LedgerTabState extends State<LedgerTab> {
         const SnackBar(content: Text('تم ترحيل قيد اليومية')),
       );
     }
+  }
+
+  Future<void> _deleteEntry(Map<String, Object?> je) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: _card,
+          title: const Text(
+            'حذف القيد؟',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
+          content: Text(
+            'هل تريد حذف قيد ${je['description'] ?? ''}؟\nسيتم عكس تأثيره على الرصيد.',
+            style: const TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('إلغاء', style: TextStyle(color: _gold)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: _red),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('حذف'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+
+    final db = await AppDatabase.instance.database;
+    await db.transaction((txn) async {
+      await txn.delete('journal_entries', where: 'id=?', whereArgs: [je['id']]);
+      final key = (je['account_key'] as String?) ?? '';
+      if (key.startsWith('custom:')) {
+        final parts = key.split(':');
+        final accId = parts.length > 1 ? int.tryParse(parts[1]) : null;
+        if (accId != null) {
+          await txn.delete(
+            'cash_transactions',
+            where: 'account_id=? AND amount_minor=? AND description=?',
+            whereArgs: [accId, je['amount_minor'], je['description']],
+          );
+        }
+      }
+    });
+    await _load();
   }
 
   @override
@@ -325,9 +542,19 @@ class _LedgerTabState extends State<LedgerTab> {
                             color: _card2,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Text(
-                            '${_date.year}/${_date.month}/${_date.day}',
-                            style: const TextStyle(color: Colors.white),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.calendar_today,
+                                color: _gold,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${_date.year}/${_date.month}/${_date.day}',
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -344,6 +571,12 @@ class _LedgerTabState extends State<LedgerTab> {
                   decoration: const InputDecoration(
                     labelText: 'المبلغ',
                     labelStyle: TextStyle(color: Colors.white70),
+                    filled: true,
+                    fillColor: _card2,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12)),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -355,6 +588,12 @@ class _LedgerTabState extends State<LedgerTab> {
                     hintText: 'مثال: سحب نثريات، راتب موظف، إيداع بنك...',
                     labelStyle: TextStyle(color: Colors.white70),
                     hintStyle: TextStyle(color: Colors.white38),
+                    filled: true,
+                    fillColor: _card2,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12)),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -364,9 +603,13 @@ class _LedgerTabState extends State<LedgerTab> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _gold,
                       foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     onPressed: _add,
-                    child: const Text('ترحيل القيد'),
+                    child: const Text(
+                      'ترحيل القيد',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
               ],
@@ -396,6 +639,12 @@ class _LedgerTabState extends State<LedgerTab> {
                       horizontal: 12,
                       vertical: 10,
                     ),
+                    filled: true,
+                    fillColor: _card,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12)),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
               ),
@@ -404,19 +653,17 @@ class _LedgerTabState extends State<LedgerTab> {
           const SizedBox(height: 10),
           ...(_entries.isEmpty
               ? [
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text(
-                        'لا توجد قيود يومية مسجلة بعد',
-                        style: TextStyle(color: Colors.white70),
-                      ),
+                  const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Text(
+                      'لا توجد قيود يومية مسجلة بعد',
+                      style: TextStyle(color: Colors.white70),
                     ),
                   ),
                 ]
               : _entries.map((je) {
                   final isIn = je['entry_type'] == 'in';
-                  final amountMinor = (je['amount_minor'] as int?) ?? 0;
+                  final amt = (((je['amount_minor'] as int?) ?? 0) / 100);
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.all(12),
@@ -448,11 +695,19 @@ class _LedgerTabState extends State<LedgerTab> {
                           ),
                         ),
                         Text(
-                          '${isIn ? '+' : '-'}${(amountMinor / 100).toStringAsFixed(0)}',
+                          '${isIn ? '+' : '-'}${amt.toStringAsFixed(0)}',
                           style: TextStyle(
                             color: isIn ? _green : _red,
                             fontWeight: FontWeight.bold,
                           ),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.white54,
+                            size: 20,
+                          ),
+                          onPressed: () => _deleteEntry(je),
                         ),
                       ],
                     ),
@@ -494,128 +749,9 @@ class _LedgerTabState extends State<LedgerTab> {
       );
 }
 
-// ================= دالة مشتركة: كل الحسابات مثل getAllAccountOptions() =================
-Future<List<_AccOpt>> loadAccountOptions() async {
-  final db = await AppDatabase.instance.database;
-  final repo = PartiesRepository();
-  final out = <_AccOpt>[];
-
-  final accs = await db.query('accounts', orderBy: 'name ASC');
-  for (final a in accs) {
-    final id = a['id'] as int;
-    final bal = await db.rawQuery(
-      "SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) as b FROM cash_transactions WHERE account_id=?",
-      [id],
-    );
-    String group = 'صندوق';
-    final code = ((a['code'] as String?) ?? '').toUpperCase();
-    final name = (a['name'] as String?) ?? '';
-    if (code.startsWith('BANK-')) {
-      group = 'بنك';
-    } else if (code.startsWith('PETTY')) {
-      group = 'نثريات';
-    } else if (code.startsWith('WALLET-')) {
-      group = 'محفظة';
-    } else if (name.contains('موظف')) {
-      group = 'موظف';
-    }
-    out.add(
-      _AccOpt(
-        key: 'custom:$id',
-        group: group,
-        name: name,
-        balance: (bal.first['b'] as int?) ?? 0,
-        kind: 'custom',
-        id: id,
-      ),
-    );
-  }
-
-  final customers = await repo.getCustomers();
-  for (final c in customers) {
-    final id = c.id;
-    if (id == null) continue;
-    final s = await db.rawQuery(
-      "SELECT COALESCE(SUM(total_minor-paid_minor),0) as d FROM sales WHERE party_type='customer' AND party_id=? AND status='posted'",
-      [id],
-    );
-    final v = await db.rawQuery(
-      "SELECT COALESCE(SUM(amount_minor),0) as x FROM vouchers WHERE voucher_type='receipt' AND party_type='customer' AND party_id=?",
-      [id],
-    );
-    final j = await db.rawQuery(
-      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
-      ['cust:$id'],
-    );
-    out.add(
-      _AccOpt(
-        key: 'cust:$id',
-        group: 'عميل',
-        name: c.name,
-        balance: c.openingBalanceMinor +
-            ((s.first['d'] as int?) ?? 0) -
-            ((v.first['x'] as int?) ?? 0) +
-            ((j.first['x'] as int?) ?? 0),
-        kind: 'cust',
-        id: id,
-      ),
-    );
-  }
-
-  final suppliers = await repo.getSuppliers();
-  for (final s in suppliers) {
-    final id = s.id;
-    if (id == null) continue;
-    final p = await db.rawQuery(
-      "SELECT COALESCE(SUM(total_minor-paid_minor),0) as d FROM purchases WHERE party_type='supplier' AND party_id=? AND status='posted'",
-      [id],
-    );
-    final v = await db.rawQuery(
-      "SELECT COALESCE(SUM(amount_minor),0) as x FROM vouchers WHERE voucher_type='payment' AND party_type='supplier' AND party_id=?",
-      [id],
-    );
-    final j = await db.rawQuery(
-      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
-      ['sup:$id'],
-    );
-    out.add(
-      _AccOpt(
-        key: 'sup:$id',
-        group: 'تاجر',
-        name: s.name,
-        balance: s.openingBalanceMinor +
-            ((p.first['d'] as int?) ?? 0) -
-            ((v.first['x'] as int?) ?? 0) +
-            ((j.first['x'] as int?) ?? 0),
-        kind: 'sup',
-        id: id,
-      ),
-    );
-  }
-
-  final emps = await repo.getEmployees();
-  for (final e in emps) {
-    final id = e.id;
-    if (id == null) continue;
-    final j = await db.rawQuery(
-      "SELECT COALESCE(SUM(delta_minor),0) as x FROM journal_entries WHERE account_key=?",
-      ['emp:$id'],
-    );
-    out.add(
-      _AccOpt(
-        key: 'emp:$id',
-        group: 'موظف',
-        name: e.name,
-        balance: e.openingBalanceMinor + ((j.first['x'] as int?) ?? 0),
-        kind: 'emp',
-        id: id,
-      ),
-    );
-  }
-  return out;
-}
-
-// ================= 2. دليل الحسابات - addCustomAccount() =================
+// =====================================================================
+// تبويب 2: دليل الحسابات - addCustomAccount()
+// =====================================================================
 class DirectoryTab extends StatefulWidget {
   const DirectoryTab({super.key});
 
@@ -710,6 +846,7 @@ class _DirectoryTabState extends State<DirectoryTab> {
         });
       }
     }
+
     _name.clear();
     _info.clear();
     _opening.text = '0';
@@ -915,7 +1052,9 @@ class _DirectoryTabState extends State<DirectoryTab> {
   }
 }
 
-// ================= 3. تقارير وطباعة حسب التاريخ =================
+// =====================================================================
+// تبويب 3: تقارير وطباعة حسب التاريخ
+// =====================================================================
 class ReportsTab extends StatefulWidget {
   const ReportsTab({super.key});
 
@@ -1145,7 +1284,10 @@ class _ReportsTabState extends State<ReportsTab> {
               children: [
                 const Text(
                   'صافي حركة الفترة',
-                  style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   '${(totalDelta / 100).toStringAsFixed(2)} ر.ي',
