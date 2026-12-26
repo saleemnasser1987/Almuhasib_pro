@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 5;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -83,9 +83,6 @@ class AppDatabase {
     if (version >= 5) {
       await _migrateV4ToV5(db);
     }
-    if (version >= 6) {
-      await _migrateV5ToV6(db);
-    }
   }
 
   static Future<void> _upgradeSchema(Database db, int from, int to) async {
@@ -104,22 +101,11 @@ class AppDatabase {
     if (from < 5 && to >= 5) {
       await _migrateV4ToV5(db);
     }
-    if (from < 6 && to >= 6) {
-      await _migrateV5ToV6(db);
-    }
   }
 
   static Future<bool> _hasColumn(Database db, String table, String column) async {
     final rows = await db.rawQuery('PRAGMA table_info($table)');
     return rows.any((r) => r['name'] == column);
-  }
-
-  static Future<bool> _hasTable(Database db, String table) async {
-    final rows = await db.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-      [table],
-    );
-    return rows.isNotEmpty;
   }
 
   static Future<void> _migrateV1ToV2(Database db) async {
@@ -207,59 +193,27 @@ class AppDatabase {
     ''');
   }
 
-  // V5 المصححة: لا تلمس journal_entries الأصلي أبداً
-  // القيود اليدوية تروح لجدول مستقل: manual_journal_entries
   static Future<void> _migrateV4ToV5(Database db) async {
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS manual_journal_entries(
-        id INTEGER PRIMARY KEY,
-        account_key TEXT NOT NULL,
-        account_name TEXT NOT NULL,
-        account_group TEXT NOT NULL DEFAULT '',
-        entry_type TEXT NOT NULL DEFAULT 'in',
-        amount_minor INTEGER NOT NULL DEFAULT 0,
-        delta_minor INTEGER NOT NULL DEFAULT 0,
-        description TEXT NOT NULL,
-        entry_date TEXT NOT NULL
-      )
-    ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_manual_journal_key ON manual_journal_entries(account_key)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_manual_journal_date ON manual_journal_entries(entry_date)');
-  }
+    // Keep journal_entries intact for double-entry accounting (reference, description, posted_at)
+    // and store manual ledger / cash entries in daily_journal_entries.
+    final tableInfo = await db.rawQuery("PRAGMA table_info(journal_entries)");
+    final hasReference = tableInfo.any((r) => r['name'] == 'reference');
+    final hasAccountKey = tableInfo.any((r) => r['name'] == 'account_key');
 
-  // V6: إصلاح الأجهزة اللي طبّقت V5 الغلط + جداول الصيانة
-  static Future<void> _migrateV5ToV6(Database db) async {
-    final hasLegacy = await _hasTable(db, 'journal_entries_legacy');
-    final journalHasAccountKey = await _hasColumn(db, 'journal_entries', 'account_key');
-    final journalHasReference = await _hasColumn(db, 'journal_entries', 'reference');
-    final hasManual = await _hasTable(db, 'manual_journal_entries');
-
-    if (journalHasAccountKey && !journalHasReference) {
-      if (!hasManual) {
-        await db.execute('ALTER TABLE journal_entries RENAME TO manual_journal_entries');
-      } else {
-        await db.execute(
-          'INSERT OR IGNORE INTO manual_journal_entries (id, account_key, account_name, account_group, entry_type, amount_minor, delta_minor, description, entry_date) '
-          'SELECT id, account_key, account_name, account_group, entry_type, amount_minor, delta_minor, description, entry_date FROM journal_entries',
-        );
-        await db.execute('DROP TABLE journal_entries');
-      }
-      if (hasLegacy) {
-        await db.execute('ALTER TABLE journal_entries_legacy RENAME TO journal_entries');
-      } else {
-        await db.execute('''
-          CREATE TABLE IF NOT EXISTS journal_entries(
-            id INTEGER PRIMARY KEY,
-            reference TEXT UNIQUE,
-            description TEXT,
-            posted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-          )
-        ''');
-      }
+    if (tableInfo.isNotEmpty && !hasReference && hasAccountKey) {
+      await db.execute('ALTER TABLE journal_entries RENAME TO daily_journal_entries_migrated');
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS journal_entries(
+          id INTEGER PRIMARY KEY,
+          reference TEXT UNIQUE,
+          description TEXT,
+          posted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      ''');
     }
 
     await db.execute('''
-      CREATE TABLE IF NOT EXISTS manual_journal_entries(
+      CREATE TABLE IF NOT EXISTS daily_journal_entries(
         id INTEGER PRIMARY KEY,
         account_key TEXT NOT NULL,
         account_name TEXT NOT NULL,
@@ -271,40 +225,29 @@ class AppDatabase {
         entry_date TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_manual_journal_key ON manual_journal_entries(account_key)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_manual_journal_date ON manual_journal_entries(entry_date)');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_daily_journal_key ON daily_journal_entries(account_key)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_daily_journal_date ON daily_journal_entries(entry_date)',
+    );
 
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS repair_tickets(
-        id INTEGER PRIMARY KEY,
-        ticket_number TEXT NOT NULL UNIQUE,
-        service_type TEXT NOT NULL DEFAULT 'صيانة هاردوير',
-        customer_name TEXT NOT NULL,
-        phone TEXT NOT NULL,
-        device TEXT NOT NULL,
-        issue TEXT NOT NULL,
-        part_product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
-        part_name TEXT,
-        total_minor INTEGER NOT NULL DEFAULT 0,
-        paid_minor INTEGER NOT NULL DEFAULT 0,
-        due_at TEXT,
-        status TEXT NOT NULL DEFAULT 'قيد التنفيذ',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    ''');
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS store_bulk_repairs(
-        id INTEGER PRIMARY KEY,
-        model TEXT NOT NULL,
-        qty INTEGER NOT NULL DEFAULT 1,
-        work TEXT NOT NULL,
-        cost_minor INTEGER NOT NULL DEFAULT 0,
-        status TEXT NOT NULL DEFAULT 'جاري التجهيز',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_repair_status ON repair_tickets(status)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_store_bulk_status ON store_bulk_repairs(status)');
+    final legacyExists = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='daily_journal_entries_migrated'",
+    );
+    if (legacyExists.isNotEmpty) {
+      await db.execute('''
+        INSERT INTO daily_journal_entries(
+          id, account_key, account_name, account_group, entry_type,
+          amount_minor, delta_minor, description, entry_date
+        )
+        SELECT
+          id, account_key, account_name, account_group, entry_type,
+          amount_minor, delta_minor, description, entry_date
+        FROM daily_journal_entries_migrated
+      ''');
+      await db.execute('DROP TABLE daily_journal_entries_migrated');
+    }
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
