@@ -92,6 +92,11 @@ class InvoiceReversalService {
           where: 'id = ?', whereArgs: [purchaseId], limit: 1);
       if (purchases.isEmpty) throw StateError('الفاتورة غير موجودة');
       final purchase = purchases.first;
+      final returns = await txn.query('purchase_returns',
+          where: 'purchase_id = ?', whereArgs: [purchaseId], limit: 1);
+      if (returns.isNotEmpty) {
+        throw StateError('لا يمكن إلغاء فاتورة عليها مرتجعات');
+      }
       if (purchase['status'] == 'void') {
         throw StateError('الفاتورة ملغاة أصلاً');
       }
