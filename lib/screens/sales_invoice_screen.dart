@@ -6,6 +6,7 @@ import '../repositories/products_repository.dart';
 import '../repositories/sales_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/quick_add_sheets.dart';
+import 'barcode_scan_screen.dart';
 
 class SalesInvoiceScreen extends StatefulWidget {
   const SalesInvoiceScreen({super.key});
@@ -234,6 +235,51 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     _addProductToInvoice(picked.product, picked.qtyMilli);
   }
 
+  Future<void> _scanBarcode() async {
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const BarcodeScanScreen()),
+    );
+    if (code == null || !mounted) return;
+    try {
+      final db = await AppDatabase.instance.database;
+      final rows = await db.query('products',
+          columns: ['id'], where: 'barcode=? AND active=1', whereArgs: [code]);
+      if (rows.isNotEmpty) {
+        final product = await ProductsRepository().getById(rows.first['id'] as int);
+        if (product != null && mounted) {
+          _addProductToInvoice(product, 1000);
+          _showSnack('أُضيف: ${product.name}');
+        }
+        return;
+      }
+      if (!mounted) return;
+      // باركود جديد: نختار الصنف ثم نعرض ربطه به
+      _showSnack('باركود غير معروف، اختر الصنف');
+      final picked = await showProductPickerSheet(context, isPurchase: false);
+      if (picked == null || !mounted) return;
+      _addProductToInvoice(picked.product, picked.qtyMilli);
+      final link = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('ربط الباركود'),
+          content: Text('ربط $code بالصنف «${picked.product.name}»؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لا')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ربط')),
+          ],
+        ),
+      );
+      if (link != true) return;
+      final changed = await db.update('products', {'barcode': code},
+          where: "id=? AND (barcode IS NULL OR barcode='')",
+          whereArgs: [picked.product.id]);
+      if (mounted && changed == 0) _showSnack('لهذا الصنف باركود آخر مسجّل');
+    } catch (e) {
+      if (mounted) _showSnack('تعذر قراءة الصنف: $e');
+    }
+  }
+
   Future<void> _quickAddProduct() async {
     final created = await showQuickAddProductSheet(context);
     if (created == null || created.id == null || !mounted) return;
@@ -349,7 +395,16 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     final dropdownBankAccountId = selectedBankValid ? _selectedBankAccountId : null;
 
     return Scaffold(
-      appBar: AppBar(title: Text('فاتورة مبيعات — $_invoiceNumber')),
+      appBar: AppBar(
+        title: Text('فاتورة مبيعات — $_invoiceNumber'),
+        actions: [
+          IconButton(
+            tooltip: 'مسح الباركود',
+            icon: const Icon(Icons.qr_code_scanner),
+            onPressed: _scanBarcode,
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

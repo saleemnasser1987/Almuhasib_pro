@@ -205,7 +205,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFF0D4DA1), Color(0xFF0A2A6B)],
+              colors: [Color(0xFF17393E), Color(0xFF0F2A2E)],
             ),
           ),
           child: SafeArea(

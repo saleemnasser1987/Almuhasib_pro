@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/database/app_database.dart';
 
-const _bg = Color(0xFF090A0D);
-const _card = Color(0xFF13161D);
-const _card2 = Color(0xFF0E1015);
-const _gold = Color(0xFFD4AF37);
+const _bg = Color(0xFF0F2A2E);
+const _card = Color(0xFF0F2A2E);
+const _card2 = Color(0xFF0F2A2E);
+const _gold = Color(0xFFF2B544);
 const _green = Color(0xFF00D99A);
 const _red = Color(0xFFFF2D55);
-const _blue = Color(0xFF2196F3);
+const _blue = Color(0xFF4FB3D9);
 const _amber = Color(0xFFFFB020);
 
 class MaintenanceScreen extends StatefulWidget {
@@ -523,7 +523,7 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
                           ),
                           decoration: BoxDecoration(
                             color: _statusColor(status).withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           child: Text(
                             status,

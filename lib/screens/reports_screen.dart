@@ -104,7 +104,7 @@ class ReportsScreen extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocalState) => Dialog(
           backgroundColor: AppTheme.bgDark,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -121,7 +121,7 @@ class ReportsScreen extends StatelessWidget {
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.accentBlue,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
                       onPressed: () async {
                         final list = _asMapList(await repo.getInventoryStock());
@@ -161,7 +161,7 @@ class ReportsScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
                   decoration: BoxDecoration(
                     color: AppTheme.accentBlue,
-                    borderRadius: BorderRadius.circular(25),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(
                     AppFormatters.formatMoneyMinor(totalMinor, symbol: settings.currencySymbol),
@@ -175,7 +175,7 @@ class ReportsScreen extends StatelessWidget {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.accentBlue,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         onPressed: () => Navigator.pop(ctx),
                         child: const Text('حسناً', style: TextStyle(color: Colors.white)),
@@ -186,7 +186,7 @@ class ReportsScreen extends StatelessWidget {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.redAccent,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         onPressed: () => Navigator.pop(ctx),
                         child: const Text('رجوع', style: TextStyle(color: Colors.white)),
@@ -242,13 +242,13 @@ class ReportsScreen extends StatelessWidget {
               itemBuilder: (_, i) {
                 final item = menu[i];
                 return InkWell(
-                  borderRadius: BorderRadius.circular(25),
+                  borderRadius: BorderRadius.circular(14),
                   onTap: item.$3,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                     decoration: BoxDecoration(
                       color: AppTheme.accentBlue,
-                      borderRadius: BorderRadius.circular(25),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       children: [
@@ -345,8 +345,8 @@ class _SearchBox extends StatelessWidget {
           filled: true,
           fillColor: AppTheme.cardDark,
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(25), borderSide: const BorderSide(color: Colors.white24)),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(25), borderSide: const BorderSide(color: Colors.white24)),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Colors.white24)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Colors.white24)),
         ),
       ),
     );
@@ -365,7 +365,7 @@ class _StatTile extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(color: AppTheme.accentBlue.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: AppTheme.accentBlue.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(14)),
       child: Row(
         children: [
           Icon(icon, color: Colors.amberAccent, size: 24),

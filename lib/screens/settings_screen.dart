@@ -298,7 +298,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         separatorBuilder: (_, __) => const SizedBox(height: 8),
         itemBuilder: (_, i) => ListTile(
           tileColor: AppTheme.cardDark,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           title: Text(items[i].$1, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(items[i].$2, style: const TextStyle(color: Colors.white60, fontSize: 12)),
           trailing: const Icon(Icons.chevron_left),

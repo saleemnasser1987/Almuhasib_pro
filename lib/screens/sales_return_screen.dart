@@ -42,6 +42,7 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('${item['description']}'),
         content: TextField(
+ style: const TextStyle(color: Colors.black87),
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
@@ -81,6 +82,7 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
           appBar: AppBar(title: Text(widget.purchase ? 'مرتجع مشتريات' : 'مرتجع مبيعات')),
           body: ListView(padding: const EdgeInsets.all(12), children: [
             TextField(
+ style: const TextStyle(color: Colors.black87),
               controller: number,
               onSubmitted: (_) => _search(),
               decoration: InputDecoration(
