@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 class AppTheme {
   static const String appName = 'AlmuhasibPro';
 
-  static const Color bgDark = Color(0xFF1A2540);
-  static const Color cardDark = Color(0xFF283A63);
-  static const Color accentBlue = Color(0xFF3E8DC1);
-  static const Color accentLight = Color(0xFF56B4E9);
-  static const Color inputBg = Color(0xFFF3F6FA);
+  static const Color bgDark = Color(0xFF0F2A2E);
+  static const Color cardDark = Color(0xFF17393E);
+  static const Color accentBlue = Color(0xFF1F8A84);
+  static const Color accentLight = Color(0xFFF2B544);
+  static const Color inputBg = Color(0xFFF1F6F5);
 
-  static const Color bgLight = Color(0xFFF4F6FA);
+  static const Color bgLight = Color(0xFFF3F6F6);
   static const Color cardLight = Color(0xFFFFFFFF);
 
   static ThemeData get theme => darkTheme;
@@ -38,17 +38,19 @@ class AppTheme {
         cardTheme: CardThemeData(
           color: cardDark,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: inputBg,
           hintStyle: const TextStyle(color: Colors.black45),
+          labelStyle: const TextStyle(color: Colors.black54),
+          floatingLabelStyle: const TextStyle(color: accentBlue, fontWeight: FontWeight.bold),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(25),
+            borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide.none,
           ),
         ),
@@ -79,17 +81,19 @@ class AppTheme {
         cardTheme: CardThemeData(
           color: cardLight,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: inputBg,
           hintStyle: const TextStyle(color: Colors.black45),
+          labelStyle: const TextStyle(color: Colors.black54),
+          floatingLabelStyle: const TextStyle(color: accentBlue, fontWeight: FontWeight.bold),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(25),
+            borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide.none,
           ),
         ),
