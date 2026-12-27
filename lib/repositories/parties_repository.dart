@@ -300,10 +300,13 @@ class PartiesRepository {
         SELECT -r.credit_minor, 0 FROM sale_returns r JOIN sales s ON s.id = r.sale_id
           WHERE s.party_type = ? AND s.party_id = ?
         UNION ALL
+        SELECT r.credit_minor, 0 FROM purchase_returns r JOIN purchases x ON x.id = r.purchase_id
+          WHERE x.party_type = ? AND x.party_id = ?
+        UNION ALL
         SELECT -total_minor, -paid_minor FROM purchases
           WHERE status = 'posted' AND party_type = ? AND party_id = ?
       )
-    ''', [partyStr, partyStr, partyStr, id, partyStr, id, partyStr, id]);
+    ''', [partyStr, partyStr, partyStr, id, partyStr, id, partyStr, id, partyStr, id]);
     final txBalance = (rows.first['bal'] as int?) ?? 0;
     return opening + txBalance;
   }

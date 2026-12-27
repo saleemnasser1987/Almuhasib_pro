@@ -92,7 +92,7 @@ class ReportsRepository {
       "SELECT COALESCE(SUM(total_minor),0) - (SELECT COALESCE(SUM(amount_minor),0) FROM sale_returns) FROM sales WHERE status='posted'",
     );
     final purchases = await _sum(
-      "SELECT COALESCE(SUM(total_minor),0) FROM purchases WHERE status='posted'",
+      "SELECT COALESCE(SUM(total_minor),0) - (SELECT COALESCE(SUM(amount_minor),0) FROM purchase_returns) FROM purchases WHERE status='posted'",
     );
     final cogs = await _sum('''
       SELECT COALESCE(SUM(si.qty_milli * si.cost_minor_snapshot / 1000), 0)
@@ -110,7 +110,7 @@ class ReportsRepository {
       "SELECT COALESCE(SUM(total_minor - paid_minor),0) - (SELECT COALESCE(SUM(credit_minor),0) FROM sale_returns) FROM sales WHERE status='posted'",
     );
     final payable = await _sum(
-      "SELECT COALESCE(SUM(total_minor - paid_minor),0) FROM purchases WHERE status='posted'",
+      "SELECT COALESCE(SUM(total_minor - paid_minor),0) - (SELECT COALESCE(SUM(credit_minor),0) FROM purchase_returns) FROM purchases WHERE status='posted'",
     );
 
     return CompanySummaryReport(
