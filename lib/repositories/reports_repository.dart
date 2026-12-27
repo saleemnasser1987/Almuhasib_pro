@@ -89,13 +89,14 @@ class ReportsRepository {
 
   Future<CompanySummaryReport> getCompanySummary() async {
     final sales = await _sum(
-      "SELECT COALESCE(SUM(total_minor),0) FROM sales WHERE status='posted'",
+      "SELECT COALESCE(SUM(total_minor),0) - (SELECT COALESCE(SUM(amount_minor),0) FROM sale_returns) FROM sales WHERE status='posted'",
     );
     final purchases = await _sum(
       "SELECT COALESCE(SUM(total_minor),0) FROM purchases WHERE status='posted'",
     );
     final cogs = await _sum('''
       SELECT COALESCE(SUM(si.qty_milli * si.cost_minor_snapshot / 1000), 0)
+        - (SELECT COALESCE(SUM(cost_minor),0) FROM sale_returns)
       FROM sale_items si
       JOIN sales s ON s.id = si.sale_id
       WHERE s.status = 'posted'
@@ -106,7 +107,7 @@ class ReportsRepository {
     final cash = await getCashBalanceByMethod('cash');
     final bank = await getCashBalanceByMethod('bank');
     final receivable = await _sum(
-      "SELECT COALESCE(SUM(total_minor - paid_minor),0) FROM sales WHERE status='posted'",
+      "SELECT COALESCE(SUM(total_minor - paid_minor),0) - (SELECT COALESCE(SUM(credit_minor),0) FROM sale_returns) FROM sales WHERE status='posted'",
     );
     final payable = await _sum(
       "SELECT COALESCE(SUM(total_minor - paid_minor),0) FROM purchases WHERE status='posted'",
