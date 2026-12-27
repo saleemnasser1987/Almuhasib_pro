@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
+import '../services/purchase_return_service.dart';
 import '../services/sales_return_service.dart';
 import '../utils/formatters.dart';
 
 class SalesReturnScreen extends StatefulWidget {
-  const SalesReturnScreen({super.key});
+  const SalesReturnScreen({super.key, this.purchase = false});
+  final bool purchase;
   @override
   State<SalesReturnScreen> createState() => _SalesReturnScreenState();
 }
 
 class _SalesReturnScreenState extends State<SalesReturnScreen> {
-  final service = SalesReturnService();
   final number = TextEditingController();
   List<Map<String, Object?>> items = [];
   String loaded = '';
@@ -26,7 +27,9 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
 
   Future<void> _search() async {
     loaded = number.text;
-    final rows = await service.items(loaded);
+    final rows = await (widget.purchase
+        ? PurchaseReturnService().items(loaded)
+        : SalesReturnService().items(loaded));
     if (!mounted) return;
     setState(() => items = rows);
     if (rows.isEmpty) _say('لا توجد فاتورة مرحّلة بهذا الرقم');
@@ -57,10 +60,12 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
     busy = true;
     try {
       final (amount, refund) =
-          await service.returnItem(item['id'] as int, (value * 1000).round());
+          await (widget.purchase
+          ? PurchaseReturnService().returnItem(item['id'] as int, (value * 1000).round())
+          : SalesReturnService().returnItem(item['id'] as int, (value * 1000).round()));
       if (!mounted) return;
       _say('قيمة المرتجع ${AppFormatters.formatMoneyMinor(amount)}، '
-          'يُرد للعميل نقداً ${AppFormatters.formatMoneyMinor(refund)}');
+          '${widget.purchase ? 'يُسترد من المورد' : 'يُرد للعميل'} نقداً ${AppFormatters.formatMoneyMinor(refund)}');
       await _search();
     } catch (e) {
       if (mounted) _say(e is StateError ? e.message : 'تعذر المرتجع: $e');
@@ -73,13 +78,13 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          appBar: AppBar(title: const Text('مرتجع مبيعات')),
+          appBar: AppBar(title: Text(widget.purchase ? 'مرتجع مشتريات' : 'مرتجع مبيعات')),
           body: ListView(padding: const EdgeInsets.all(12), children: [
             TextField(
               controller: number,
               onSubmitted: (_) => _search(),
               decoration: InputDecoration(
-                labelText: 'رقم الفاتورة (مثل INV-000001)',
+                labelText: 'رقم الفاتورة',
                 suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _search),
               ),
             ),

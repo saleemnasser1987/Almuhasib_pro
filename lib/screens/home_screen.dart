@@ -46,6 +46,7 @@ class HomeScreen extends StatelessWidget {
 
     final allModules = [
       ('مرتجع مبيعات', Icons.assignment_return, _red, const SalesReturnScreen()),
+      ('مرتجع مشتريات', Icons.keyboard_return, _amber, const SalesReturnScreen(purchase: true)),
       ('التصنيفات', Icons.category, _gold, const AddCategoryScreen()),
       ('إضافة صنف', Icons.add_box, _green, const AddProductScreen()),
       ('العملاء', Icons.people, _blue, const CustomersScreen()),
