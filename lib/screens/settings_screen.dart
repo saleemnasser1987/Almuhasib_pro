@@ -1,10 +1,9 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../core/database/app_database.dart';
 import '../repositories/settings_repository.dart';
 import '../services/app_lock_service.dart';
 import '../theme/app_theme.dart';
+import 'backup_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -204,28 +203,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _backupLocalSnapshot() async {
-    final prefs = await SharedPreferences.getInstance();
-    final db = await AppDatabase.instance.database;
-    final snapshot = {
-      'exportedAt': DateTime.now().toIso8601String(),
-      'settings': _config,
-      'products': await db.query('products'),
-      'sales': await db.query('sales'),
-      'purchases': await db.query('purchases'),
-      'customers': await db.query('customers'),
-      'suppliers': await db.query('suppliers'),
-      'expenses': await db.query('expenses'),
-      'vouchers': await db.query('vouchers'),
-    };
-    await prefs.setString('local_backup_snapshot_v1', jsonEncode(snapshot));
-    final nowStr = DateTime.now().toIso8601String().substring(0, 16);
-    await _persistConfig(
-      {..._config, 'lastBackup': nowStr},
-      snackMessage: 'تم حفظ نسخة احتياطية محلية.',
-    );
-  }
-
   Future<void> _annualClosing() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -300,7 +277,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         () => _openSubPage(_CurrencyPage(config: _config)),
       ),
       ('تغيير رمز PIN', 'تحديث رمز الحماية', _changePinDialog),
-      ('نسخة احتياطية محلية', _config['lastBackup'].toString(), _backupLocalSnapshot),
+      ('النسخ الاحتياطي والاستعادة', 'حفظ البيانات أو استرجاعها من ملف', () => _openSubPage(const BackupScreen())),
       ('الإقفال السنوي', _config['lastAnnualClosing'].toString(), _annualClosing),
     ];
 

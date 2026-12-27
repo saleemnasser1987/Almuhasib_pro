@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/dashboard_card.dart';
 import '../repositories/parties_repository.dart';
 import 'accounts_screen.dart';
 import 'add_category_screen.dart';
@@ -15,6 +16,7 @@ import 'party_screen.dart';
 import 'purchase_invoice_screen.dart';
 import 'reports_screen.dart';
 import 'sales_invoice_screen.dart';
+import 'sales_return_screen.dart';
 import 'settings_screen.dart';
 import 'suppliers_screen.dart';
 
@@ -43,6 +45,7 @@ class HomeScreen extends StatelessWidget {
     ];
 
     final allModules = [
+      ('مرتجع مبيعات', Icons.assignment_return, _red, const SalesReturnScreen()),
       ('التصنيفات', Icons.category, _gold, const AddCategoryScreen()),
       ('إضافة صنف', Icons.add_box, _green, const AddProductScreen()),
       ('العملاء', Icons.people, _blue, const CustomersScreen()),
@@ -88,6 +91,7 @@ class HomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const DashboardCard(),
               const Text(
                 'الوحدات الرئيسية',
                 style: TextStyle(color: _gold, fontWeight: FontWeight.bold, fontSize: 16),
