@@ -24,6 +24,11 @@ class InvoiceReversalService {
       if (sales.isEmpty) throw StateError('الفاتورة غير موجودة');
       final sale = sales.first;
       if (sale['status'] == 'void') throw StateError('الفاتورة ملغاة أصلاً');
+      final returns = await txn.query('sale_returns',
+          where: 'sale_id = ?', whereArgs: [saleId], limit: 1);
+      if (returns.isNotEmpty) {
+        throw StateError('لا يمكن إلغاء فاتورة عليها مرتجعات');
+      }
       final paid = (sale['paid_minor'] as int?) ?? 0;
       final paymentMethod = sale['payment_method'] as String? ?? 'cash';
       final invoiceNumber = sale['invoice_number'] as String? ?? '$saleId';
