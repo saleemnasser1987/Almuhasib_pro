@@ -21,6 +21,9 @@ dependencies:
   # الطباعة والـ PDF
   pdf: ^3.11.1
   printing: ^5.13.3
+  # النسخ الاحتياطي
+  share_plus: ^10.1.4
+  file_selector: ^1.0.3
 
 dev_dependencies:
   flutter_test:
