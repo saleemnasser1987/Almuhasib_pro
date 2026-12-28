@@ -7,6 +7,7 @@ import '../repositories/sales_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/quick_add_sheets.dart';
 import 'barcode_scan_screen.dart';
+import 'invoices_screen.dart';
 
 class SalesInvoiceScreen extends StatefulWidget {
   const SalesInvoiceScreen({super.key});
@@ -197,6 +198,12 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'الفواتير السابقة',
+            icon: const Icon(Icons.receipt_long),
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => const InvoicesScreen())),
+          ),
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
         ],

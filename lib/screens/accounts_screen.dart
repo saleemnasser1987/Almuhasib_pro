@@ -1151,8 +1151,8 @@ class _ReportsTabState extends State<ReportsTab> {
         (sum, r) => sum + ((r['delta_minor'] as int?) ?? 0),
       );
 
-      final arabicFont = await PdfGoogleFonts.cairoRegular();
-      final arabicBold = await PdfGoogleFonts.cairoBold();
+      final arabicFont = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-Regular.ttf'));
+      final arabicBold = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
       final doc = pw.Document(
         theme: pw.ThemeData.withFont(base: arabicFont, bold: arabicBold),
       );
@@ -1197,6 +1197,11 @@ class _ReportsTabState extends State<ReportsTab> {
         onLayout: (format) async => doc.save(),
         name: 'statement_${opt.name}_$fromStr.pdf',
       );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('تعذرت الطباعة: $e')));
+      }
     } finally {
       if (mounted) setState(() => _printing = false);
     }

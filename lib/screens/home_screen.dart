@@ -19,7 +19,7 @@ import 'party_screen.dart';
 import 'purchase_invoice_screen.dart';
 import 'reports_screen.dart';
 import 'sales_invoice_screen.dart';
-import 'sales_return_screen.dart';
+import 'invoices_screen.dart';
 import 'settings_screen.dart';
 import 'suppliers_screen.dart';
 
@@ -124,8 +124,8 @@ class HomeScreen extends StatelessWidget {
                 ('الحسابات', Icons.menu_book, const AccountsScreen()),
                 ('المصاريف', Icons.money_off, const ExpensesScreen()),
                 ('التقارير', Icons.bar_chart, const ReportsScreen()),
-                ('مرتجع مبيعات', Icons.assignment_return, const SalesReturnScreen()),
-                ('مرتجع مشتريات', Icons.keyboard_return, const SalesReturnScreen(purchase: true)),
+                ('فواتير المبيعات والمرتجع', Icons.assignment_return, const InvoicesScreen()),
+                ('فواتير الشراء والمرتجع', Icons.keyboard_return, const InvoicesScreen(purchase: true)),
               ]),
               ..._section(context, 'الأشخاص والمحل', [
                 ('العملاء', Icons.people, const CustomersScreen()),

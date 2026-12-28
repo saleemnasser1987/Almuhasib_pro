@@ -4,7 +4,8 @@ import '../services/sales_return_service.dart';
 import '../utils/formatters.dart';
 
 class SalesReturnScreen extends StatefulWidget {
-  const SalesReturnScreen({super.key, this.purchase = false});
+  const SalesReturnScreen({super.key, this.purchase = false, this.number = ''});
+  final String number;
   final bool purchase;
   @override
   State<SalesReturnScreen> createState() => _SalesReturnScreenState();
@@ -15,6 +16,13 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
   List<Map<String, Object?>> items = [];
   String loaded = '';
   bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    number.text = widget.number;
+    if (widget.number.isNotEmpty) _search();
+  }
 
   @override
   void dispose() {
