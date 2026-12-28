@@ -23,6 +23,7 @@ import 'invoices_screen.dart';
 import 'settings_screen.dart';
 import 'statement_screen.dart';
 import 'stock_screen.dart';
+import 'voucher_screen.dart';
 import 'suppliers_screen.dart';
 
 typedef _Module = (String, IconData, Widget);
@@ -123,6 +124,7 @@ class HomeScreen extends StatelessWidget {
                 ('الصيانة', Icons.build, const MaintenanceScreen()),
               ]),
               ..._section(context, 'المال', [
+                ('قبض وصرف', Icons.receipt, const VoucherScreen()),
                 ('الصندوق', Icons.account_balance_wallet, const CashboxScreen()),
                 ('الحسابات', Icons.menu_book, const AccountsScreen()),
                 ('المصاريف', Icons.money_off, const ExpensesScreen()),

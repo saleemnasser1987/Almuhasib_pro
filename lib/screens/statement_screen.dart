@@ -61,8 +61,14 @@ class _StatementScreenState extends State<StatementScreen> {
           r.amount_minor, r.amount_minor-r.credit_minor, r.credit_minor
         FROM purchase_returns r JOIN purchases x ON x.id=r.purchase_id
           JOIN purchase_items i ON i.id=r.purchase_item_id $match
+        UNION ALL
+        SELECT x.created_at,
+          (CASE x.voucher_type WHEN 'receipt' THEN 'سند قبض ' ELSE 'سند صرف ' END) || x.voucher_number,
+          x.description, x.amount_minor, x.amount_minor,
+          CASE x.voucher_type WHEN 'receipt' THEN -x.amount_minor ELSE x.amount_minor END
+        FROM vouchers x $match AND x.sale_id IS NULL AND x.purchase_id IS NULL
         ORDER BY at
-      ''', [...args, ...args, ...args, ...args]);
+      ''', [...args, ...args, ...args, ...args, ...args]);
       final sign = type == 'customer' ? 1 : -1;
       final opening = (party['opening_balance_minor'] as int?) ?? 0;
       var balance = opening;
