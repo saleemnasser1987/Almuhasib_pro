@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
+import '../repositories/settings_repository.dart';
 import '../utils/formatters.dart';
 
 /// ملخص اليوم وتنبيه نواقص المخزون في الشاشة الرئيسية.
@@ -98,7 +99,7 @@ class _DashboardCardState extends State<DashboardCard> {
             _stat('الربح الإجمالي', AppFormatters.formatMoneyMinor(profit)),
             _stat('الفواتير', '$count'),
           ]),
-          if (low.isNotEmpty)
+          if (low.isNotEmpty && SettingsRepository.instance.notifier.value.lowStockAlert)
             TextButton.icon(
               onPressed: _showLow,
               icon: const Icon(Icons.warning_amber, color: Colors.orange),

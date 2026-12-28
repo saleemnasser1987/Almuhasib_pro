@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../models/product.dart';
 import '../models/product_group.dart';
@@ -46,9 +47,9 @@ class _QuickAddProductSheetState extends State<_QuickAddProductSheet> {
   }
 
   int _minor(String v) =>
-      ((double.tryParse(v.trim().replaceAll(',', '.')) ?? 0) * 100).round();
+      ((double.tryParse(v.trim().replaceAll(',', '')) ?? 0) * 100).round();
   int _milli(String v) =>
-      ((double.tryParse(v.trim().replaceAll(',', '.')) ?? 0) * 1000).round();
+      ((double.tryParse(v.trim().replaceAll(',', '')) ?? 0) * 1000).round();
 
   Future<void> _save() async {
     if (_nameCtrl.text.trim().isEmpty) {
@@ -256,6 +257,7 @@ class _QuickAddProductSheetState extends State<_QuickAddProductSheet> {
   }) =>
       TextField(
         controller: c,
+      inputFormatters: [if (isNumber) ThousandsFormatter()],
         textAlign: TextAlign.center,
         style: const TextStyle(color: Colors.black87),
         keyboardType: isNumber
@@ -698,7 +700,7 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
     });
   }
 
-  String _fmtMinor(int v) => (v / 100).toStringAsFixed(2);
+  String _fmtMinor(int v) => amountText((v / 100), 2);
   String _fmtMilli(int v) {
     final q = v / 1000;
     return q == q.roundToDouble() ? q.toInt().toString() : q.toStringAsFixed(2);
