@@ -1,3 +1,4 @@
+import '../repositories/settings_repository.dart';
 import 'package:intl/intl.dart';
 
 class AppFormatters {
@@ -6,9 +7,10 @@ class AppFormatters {
 
   static String formatMoneyMinor(
     int minor, {
-    String symbol = 'ر.ي',
+    String? symbol,
     bool showSymbol = true,
   }) {
+    symbol ??= SettingsRepository.instance.notifier.value.currencySymbol;
     final sign = minor < 0 ? '-' : '';
     final absMinor = minor.abs();
     final major = absMinor ~/ 100;
