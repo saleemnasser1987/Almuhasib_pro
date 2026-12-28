@@ -259,13 +259,13 @@ class _QuickAddProductSheetState extends State<_QuickAddProductSheet> {
         controller: c,
       inputFormatters: [if (isNumber) ThousandsFormatter()],
         textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.black87),
+        style: const TextStyle(color: Colors.white),
         keyboardType: isNumber
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: const TextStyle(color: Colors.black38),
+          hintStyle: const TextStyle(color: Colors.white54),
           filled: true,
           fillColor: Colors.white.withValues(alpha: 0.92),
           border: OutlineInputBorder(
@@ -394,11 +394,11 @@ class _PartyPickerSheetState extends State<_PartyPickerSheet> {
               controller: _searchCtrl,
               onChanged: (_) => setState(() {}),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.black87),
+              style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'ابحث باسم $_label',
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: Color(0xFF1F474D),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
@@ -604,7 +604,7 @@ class _QuickAddPartySheetState extends State<_QuickAddPartySheet> {
       TextField(
         controller: c,
         textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.black87),
+        style: const TextStyle(color: Colors.white),
         keyboardType: isPhone ? TextInputType.phone : TextInputType.text,
         decoration: InputDecoration(
           hintText: hint,
@@ -738,7 +738,7 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
                 hintText: 'ابحث باسم الصنف...',
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
-                fillColor: Colors.grey.shade100,
+                fillColor: Color(0xFF1F474D),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
