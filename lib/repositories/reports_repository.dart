@@ -357,12 +357,18 @@ class ReportsRepository {
           FROM purchases
           WHERE status = 'posted' AND party_type = ? AND party_id IS NOT NULL
           GROUP BY party_id
+          UNION ALL
+          SELECT s.party_id, -r.credit_minor FROM sale_returns r
+          JOIN sales s ON s.id = r.sale_id WHERE s.party_type = ?
+          UNION ALL
+          SELECT x.party_id, r.credit_minor FROM purchase_returns r
+          JOIN purchases x ON x.id = r.purchase_id WHERE x.party_type = ?
         )
         GROUP BY party_id
       ) tx ON tx.party_id = p.id
       WHERE p.active = 1
       ORDER BY p.name COLLATE NOCASE ASC
-    ''', [partyType, partyType]);
+    ''', [partyType, partyType, partyType, partyType]);
 
     return rows
         .map(
