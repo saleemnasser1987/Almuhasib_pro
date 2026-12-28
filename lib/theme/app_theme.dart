@@ -7,7 +7,7 @@ class AppTheme {
   static const Color cardDark = Color(0xFF17393E);
   static const Color accentBlue = Color(0xFF1F8A84);
   static const Color accentLight = Color(0xFFF2B544);
-  static const Color inputBg = Color(0xFFF1F6F5);
+  static const Color inputBg = Color(0xFF1F474D);
 
   static const Color bgLight = Color(0xFFF3F6F6);
   static const Color cardLight = Color(0xFFFFFFFF);
@@ -41,12 +41,13 @@ class AppTheme {
             borderRadius: BorderRadius.circular(14),
           ),
         ),
+        chipTheme: const ChipThemeData(backgroundColor: cardDark),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: inputBg,
-          hintStyle: const TextStyle(color: Colors.black45),
-          labelStyle: const TextStyle(color: Colors.black54),
-          floatingLabelStyle: const TextStyle(color: accentBlue, fontWeight: FontWeight.bold),
+          hintStyle: const TextStyle(color: Colors.white54),
+          labelStyle: const TextStyle(color: Colors.white70),
+          floatingLabelStyle: const TextStyle(color: accentLight, fontWeight: FontWeight.bold),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           border: OutlineInputBorder(
@@ -84,12 +85,13 @@ class AppTheme {
             borderRadius: BorderRadius.circular(14),
           ),
         ),
+        chipTheme: const ChipThemeData(backgroundColor: cardDark),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: inputBg,
-          hintStyle: const TextStyle(color: Colors.black45),
-          labelStyle: const TextStyle(color: Colors.black54),
-          floatingLabelStyle: const TextStyle(color: accentBlue, fontWeight: FontWeight.bold),
+          hintStyle: const TextStyle(color: Colors.white54),
+          labelStyle: const TextStyle(color: Colors.white70),
+          floatingLabelStyle: const TextStyle(color: accentLight, fontWeight: FontWeight.bold),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           border: OutlineInputBorder(
