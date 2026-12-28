@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../widgets/lock_gate.dart' show westernDigits;
 
 /// يضيف فاصلة كل ثلاث خانات في الجزء الصحيح.
 String groupDigits(String raw) {
@@ -15,12 +16,13 @@ String amountText(num value, [int decimals = 2]) =>
 class ThousandsFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    final raw = newValue.text.replaceAll(',', '').replaceAll('٫', '.');
+    final typed = westernDigits(newValue.text);
+    final raw = typed.replaceAll(',', '').replaceAll('٫', '.');
     if (!RegExp(r'^-?\d*\.?\d*$').hasMatch(raw)) return oldValue;
     final text = groupDigits(raw);
     // إبقاء المؤشر بعد نفس عدد الخانات
     final end = newValue.selection.end.clamp(0, newValue.text.length);
-    var digits = newValue.text.substring(0, end).replaceAll(',', '').length;
+    var digits = typed.substring(0, end).replaceAll(',', '').length;
     var offset = 0;
     while (offset < text.length && digits > 0) {
       if (text[offset] != ',') digits--;
