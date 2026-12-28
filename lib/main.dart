@@ -1,3 +1,4 @@
+import 'widgets/lock_gate.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -76,7 +77,7 @@ class MahsabiProApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          themeMode: settings.themeMode,
+          themeMode: ThemeMode.dark,
           locale: settings.locale,
           supportedLocales: const [
             Locale('ar', 'YE'),
@@ -87,6 +88,7 @@ class MahsabiProApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
+          builder: (context, child) => LockGate(child: child!),
           home: const HomeScreen(),
         );
       },
