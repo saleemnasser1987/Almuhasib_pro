@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 10;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -92,6 +92,12 @@ class AppDatabase {
     if (version >= 8) {
       await _migrateV7ToV8(db);
     }
+    if (version >= 9) {
+      await _migrateV8ToV9(db);
+    }
+    if (version >= 10) {
+      await _migrateV9ToV10(db);
+    }
   }
 
   static Future<void> _upgradeSchema(Database db, int from, int to) async {
@@ -118,6 +124,12 @@ class AppDatabase {
     }
     if (from < 8 && to >= 8) {
       await _migrateV7ToV8(db);
+    }
+    if (from < 9 && to >= 9) {
+      await _migrateV8ToV9(db);
+    }
+    if (from < 10 && to >= 10) {
+      await _migrateV9ToV10(db);
     }
   }
 
@@ -156,6 +168,42 @@ class AppDatabase {
         'ALTER TABLE products ADD COLUMN min_stock_milli INTEGER NOT NULL DEFAULT 5000',
       );
     }
+  }
+
+  static Future<void> _migrateV8ToV9(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS manual_journal_entries(
+        id INTEGER PRIMARY KEY,
+        account_key TEXT NOT NULL,
+        account_name TEXT,
+        account_group TEXT,
+        entry_type TEXT,
+        amount_minor INTEGER NOT NULL DEFAULT 0,
+        delta_minor INTEGER NOT NULL DEFAULT 0,
+        description TEXT,
+        entry_date TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+  }
+
+  static Future<void> _migrateV9ToV10(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS repair_tickets(
+        id INTEGER PRIMARY KEY, ticket_code TEXT, customer_name TEXT NOT NULL,
+        phone TEXT, device TEXT NOT NULL, service_type TEXT, issue TEXT,
+        part_id INTEGER, part_name TEXT,
+        total_minor INTEGER NOT NULL DEFAULT 0, paid_minor INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL, due_date TEXT, created_at TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS store_repairs(
+        id INTEGER PRIMARY KEY, device TEXT NOT NULL, qty INTEGER NOT NULL DEFAULT 1,
+        cost_minor INTEGER NOT NULL DEFAULT 0, notes TEXT, status TEXT NOT NULL,
+        created_at TEXT
+      )
+    ''');
   }
 
   static Future<bool> _hasColumn(Database db, String table, String column) async {
