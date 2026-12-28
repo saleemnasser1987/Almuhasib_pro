@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../repositories/parties_repository.dart';
 import '../repositories/reports_repository.dart';
@@ -121,7 +122,7 @@ class _PartyScreenState extends State<PartyScreen> {
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
-                  controller: openingCtrl,
+                  controller: openingCtrl, inputFormatters: [ThousandsFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                   style: const TextStyle(color: Colors.black87),
                   decoration: const InputDecoration(hintText: 'الرصيد الافتتاحي'),

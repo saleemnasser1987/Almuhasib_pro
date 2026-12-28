@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
 
@@ -112,14 +113,14 @@ class _PartsInventoryTabState extends State<PartsInventoryTab> {
     final db = await AppDatabase.instance.database;
     final qtyInt = (int.tryParse(_qty.text.trim()) ?? 1).clamp(1, 1000000);
     final costMinor =
-        ((double.tryParse(_cost.text.trim().replaceAll(',', '.')) ?? 0) * 100)
+        ((double.tryParse(_cost.text.trim().replaceAll(',', '')) ?? 0) * 100)
             .round();
     final wholesaleMinor =
-        ((double.tryParse(_wholesale.text.trim().replaceAll(',', '.')) ?? 0) *
+        ((double.tryParse(_wholesale.text.trim().replaceAll(',', '')) ?? 0) *
                 100)
             .round();
     final retailMinor =
-        ((double.tryParse(_retail.text.trim().replaceAll(',', '.')) ?? 0) *
+        ((double.tryParse(_retail.text.trim().replaceAll(',', '')) ?? 0) *
                 100)
             .round();
 
@@ -304,21 +305,21 @@ class _PartsInventoryTabState extends State<PartsInventoryTab> {
                       Expanded(
                         child: _mini(
                           'التكلفة',
-                          '${cost.toStringAsFixed(0)} ر.ي',
+                          '${amountText(cost, 0)} ر.ي',
                           _red,
                         ),
                       ),
                       Expanded(
                         child: _mini(
                           'سعر البيع',
-                          '${sell.toStringAsFixed(0)} ر.ي',
+                          '${amountText(sell, 0)} ر.ي',
                           _green,
                         ),
                       ),
                       Expanded(
                         child: _mini(
                           'الفائدة',
-                          '${(sell - cost).toStringAsFixed(0)} ر.ي',
+                          '${amountText(sell - cost, 0)} ر.ي',
                           _blue,
                         ),
                       ),
@@ -437,6 +438,7 @@ class _PartsInventoryTabState extends State<PartsInventoryTab> {
   Widget _f(TextEditingController c, String label, {TextInputType? kb}) =>
       TextField(
         controller: c,
+      inputFormatters: [if (kb != null && kb != TextInputType.phone) ThousandsFormatter()],
         keyboardType: kb,
         style: const TextStyle(color: Colors.white),
         decoration: InputDecoration(
@@ -528,7 +530,7 @@ class _ScrapTabState extends State<ScrapTab> {
       'seller': _seller.text.trim(),
       'seller_phone': _phone.text.trim(),
       'cost_minor':
-          ((double.tryParse(_cost.text.trim().replaceAll(',', '.')) ?? 0) *
+          ((double.tryParse(_cost.text.trim().replaceAll(',', '')) ?? 0) *
                   100)
               .round(),
       'parts_desc':
@@ -592,7 +594,7 @@ class _ScrapTabState extends State<ScrapTab> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
-                  controller: cost,
+                  controller: cost, inputFormatters: [ThousandsFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -604,7 +606,7 @@ class _ScrapTabState extends State<ScrapTab> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
-                  controller: wholesale,
+                  controller: wholesale, inputFormatters: [ThousandsFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -616,7 +618,7 @@ class _ScrapTabState extends State<ScrapTab> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
-                  controller: retail,
+                  controller: retail, inputFormatters: [ThousandsFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -650,14 +652,14 @@ class _ScrapTabState extends State<ScrapTab> {
     final trimmedPartName = partName.text.trim();
     final qtyInt = (int.tryParse(qty.text.trim()) ?? 1).clamp(1, 1000000);
     final costMinor =
-        ((double.tryParse(cost.text.trim().replaceAll(',', '.')) ?? 0) * 100)
+        ((double.tryParse(cost.text.trim().replaceAll(',', '')) ?? 0) * 100)
             .round();
     final wholesaleMinor =
-        ((double.tryParse(wholesale.text.trim().replaceAll(',', '.')) ?? 0) *
+        ((double.tryParse(wholesale.text.trim().replaceAll(',', '')) ?? 0) *
                 100)
             .round();
     final retailMinor =
-        ((double.tryParse(retail.text.trim().replaceAll(',', '.')) ?? 0) * 100)
+        ((double.tryParse(retail.text.trim().replaceAll(',', '')) ?? 0) * 100)
             .round();
 
     partName.dispose();
@@ -765,7 +767,7 @@ class _ScrapTabState extends State<ScrapTab> {
                   ),
                   const SizedBox(height: 10),
                   TextField(
-                    controller: _cost,
+                    controller: _cost, inputFormatters: [ThousandsFormatter()],
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
@@ -862,7 +864,7 @@ class _ScrapTabState extends State<ScrapTab> {
                       style: const TextStyle(color: _green, fontSize: 12),
                     ),
                     Text(
-                      'سعر الشراء: ${(costMinor / 100).toStringAsFixed(0)} ر.ي',
+                      'سعر الشراء: ${amountText((costMinor / 100), 0)} ر.ي',
                       style: const TextStyle(
                         color: _red,
                         fontWeight: FontWeight.bold,

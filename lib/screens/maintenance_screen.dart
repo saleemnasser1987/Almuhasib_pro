@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/database/app_database.dart';
@@ -184,10 +185,10 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
     }
 
     final totalMinor =
-        ((double.tryParse(_total.text.trim().replaceAll(',', '.')) ?? 0) * 100)
+        ((double.tryParse(_total.text.trim().replaceAll(',', '')) ?? 0) * 100)
             .round();
     final paidMinor =
-        ((double.tryParse(_paid.text.trim().replaceAll(',', '.')) ?? 0) * 100)
+        ((double.tryParse(_paid.text.trim().replaceAll(',', '')) ?? 0) * 100)
             .round();
 
     final db = await AppDatabase.instance.database;
@@ -551,7 +552,7 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
                       ),
                     const SizedBox(height: 6),
                     Text(
-                      'الإجمالي: ${total.toStringAsFixed(0)} • المدفوع: ${paid.toStringAsFixed(0)} • المتبقي: ${(total - paid).toStringAsFixed(0)}',
+                      'الإجمالي: ${amountText(total, 0)} • المدفوع: ${amountText(paid, 0)} • المتبقي: ${(total - paid).toStringAsFixed(0)}',
                       style: const TextStyle(
                         color: _green,
                         fontWeight: FontWeight.bold,
@@ -608,6 +609,7 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
   Widget _f(TextEditingController c, String label, {TextInputType? kb}) =>
       TextField(
         controller: c,
+      inputFormatters: [if (kb != null && kb != TextInputType.phone) ThousandsFormatter()],
         keyboardType: kb,
         style: const TextStyle(color: Colors.white),
         decoration: _dec(label),
@@ -666,7 +668,7 @@ class _StoreBulkTabState extends State<StoreBulkTab> {
     }
     final qty = (int.tryParse(_qty.text.trim()) ?? 1).clamp(1, 100000);
     final costMinor =
-        ((double.tryParse(_cost.text.trim().replaceAll(',', '.')) ?? 0) * 100)
+        ((double.tryParse(_cost.text.trim().replaceAll(',', '')) ?? 0) * 100)
             .round();
 
     final db = await AppDatabase.instance.database;
@@ -754,7 +756,7 @@ class _StoreBulkTabState extends State<StoreBulkTab> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextField(
-                        controller: _cost,
+                        controller: _cost, inputFormatters: [ThousandsFormatter()],
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),

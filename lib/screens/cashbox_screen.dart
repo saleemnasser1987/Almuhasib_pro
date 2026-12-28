@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../models/cash_expense.dart';
 import '../repositories/cashbox_repository.dart';
@@ -60,7 +61,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: amountCtrl,
+              controller: amountCtrl, inputFormatters: [ThousandsFormatter()],
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'المبلغ'),
             ),

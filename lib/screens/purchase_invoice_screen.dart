@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
@@ -110,7 +111,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   int get _subTotalMinor => _items.fold<int>(0, (sum, e) => sum + e.lineTotalMinor);
 
   int get _discountMinor {
-    final raw = double.tryParse(_discountCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final raw = double.tryParse(_discountCtrl.text.trim().replaceAll(',', '')) ?? 0;
     if (raw <= 0) return 0;
     return (raw * 100).round().clamp(0, _subTotalMinor);
   }
@@ -119,11 +120,11 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
 
   int get _paidMinor {
     if (!_paidTouched) return _paymentMethod == 'credit' ? 0 : _totalMinor;
-    final raw = double.tryParse(_paidCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final raw = double.tryParse(_paidCtrl.text.trim().replaceAll(',', '')) ?? 0;
     return (raw * 100).round().clamp(0, _totalMinor);
   }
 
-  String _fmtMinor(int minor) => (minor / 100).toStringAsFixed(2);
+  String _fmtMinor(int minor) => amountText((minor / 100), 2);
   String _fmtMilli(int milli) {
     final qty = milli / 1000;
     return qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toStringAsFixed(3);
@@ -184,7 +185,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: costCtrl,
+              controller: costCtrl, inputFormatters: [ThousandsFormatter()],
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(color: Colors.black87),
               decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'تكلفة الوحدة', labelStyle: TextStyle(color: Colors.black87)),
@@ -198,8 +199,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       ),
     );
 
-    final qtyVal = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-    final costVal = double.tryParse(costCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final qtyVal = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '')) ?? 0;
+    final costVal = double.tryParse(costCtrl.text.trim().replaceAll(',', '')) ?? 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       qtyCtrl.dispose();
       costCtrl.dispose();
@@ -290,8 +291,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
           builder: (_) => AlertDialog(
             title: const Text('الرصيد لا يكفي'),
             content: Text(
-              'رصيد الحساب المختار: ${(balance / 100).toStringAsFixed(2)} ر.ي\n'
-              'المبلغ المطلوب دفعه الآن: ${(_paidMinor / 100).toStringAsFixed(2)} ر.ي\n'
+              'رصيد الحساب المختار: ${amountText((balance / 100), 2)} ر.ي\n'
+              'المبلغ المطلوب دفعه الآن: ${amountText((_paidMinor / 100), 2)} ر.ي\n'
               'هل تريد المتابعة؟',
             ),
             actions: [
@@ -602,7 +603,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                   children: [
                     Expanded(
                       child: TextField(
-                        controller: _discountCtrl,
+                        controller: _discountCtrl, inputFormatters: [ThousandsFormatter()],
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(color: Colors.black87),
                         decoration: _bottomFieldDecoration('الخصم'),
@@ -612,7 +613,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-                        controller: _paidCtrl,
+                        controller: _paidCtrl, inputFormatters: [ThousandsFormatter()],
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(color: Colors.black87),
                         decoration: _bottomFieldDecoration('المدفوع (${_fmtMinor(_paidMinor)})'),

@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import '../core/database/app_database.dart';
@@ -113,7 +114,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   int get _subTotalMinor => _invoiceItems.fold<int>(0, (sum, item) => sum + item.lineTotalMinor);
 
   int get _discountMinor {
-    final raw = double.tryParse(_discountCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final raw = double.tryParse(_discountCtrl.text.trim().replaceAll(',', '')) ?? 0;
     if (raw <= 0) return 0;
     if (_isDiscountPercent) {
       return ((_subTotalMinor * raw) / 100).round().clamp(0, _subTotalMinor);
@@ -125,11 +126,11 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
 
   int get _paidMinor {
     if (!_paidTouched) return _paymentMethod == 'credit' ? 0 : _totalMinor;
-    final raw = double.tryParse(_paidCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final raw = double.tryParse(_paidCtrl.text.trim().replaceAll(',', '')) ?? 0;
     return (raw * 100).round().clamp(0, _totalMinor);
   }
 
-  String _fmtMinor(int minor) => (minor / 100).toStringAsFixed(2);
+  String _fmtMinor(int minor) => amountText((minor / 100), 2);
   String _fmtMilli(int milli) {
     final qty = milli / 1000;
     return qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toStringAsFixed(3);
@@ -190,7 +191,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: priceCtrl,
+              controller: priceCtrl, inputFormatters: [ThousandsFormatter()],
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(color: Colors.black87),
               decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'سعر الوحدة', labelStyle: TextStyle(color: Colors.black87)),
@@ -210,8 +211,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       ),
     );
 
-    final qtyVal = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-    final priceVal = double.tryParse(priceCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+    final qtyVal = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '')) ?? 0;
+    final priceVal = double.tryParse(priceCtrl.text.trim().replaceAll(',', '')) ?? 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       qtyCtrl.dispose();
       priceCtrl.dispose();
@@ -646,7 +647,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                   children: [
                     Expanded(
                       child: TextField(
-                        controller: _discountCtrl,
+                        controller: _discountCtrl, inputFormatters: [ThousandsFormatter()],
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(color: Colors.black87),
                         decoration: _bottomFieldDecoration('الخصم'),
@@ -665,7 +666,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-                        controller: _paidCtrl,
+                        controller: _paidCtrl, inputFormatters: [ThousandsFormatter()],
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(color: Colors.black87),
                         decoration: _bottomFieldDecoration('المدفوع (${_fmtMinor(_paidMinor)})'),

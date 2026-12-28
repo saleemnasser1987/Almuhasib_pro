@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../models/product.dart';
 import '../repositories/products_repository.dart';
@@ -59,7 +60,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     await _load();
   }
 
-  String _formatMinor(int minor) => (minor / 100).toStringAsFixed(2);
+  String _formatMinor(int minor) => amountText((minor / 100), 2);
   String _formatMilli(int milli) {
     final qty = milli / 1000;
     return qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toStringAsFixed(3);

@@ -1,3 +1,4 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../models/product.dart';
 import '../models/product_group.dart';
@@ -83,12 +84,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 
   int _parseMinor(String input) {
-    final v = double.tryParse(input.trim().replaceAll(',', '.')) ?? 0;
+    final v = double.tryParse(input.trim().replaceAll(',', '')) ?? 0;
     return (v * 100).round();
   }
 
   int _parseMilli(String input) {
-    final v = double.tryParse(input.trim().replaceAll(',', '.')) ?? 0;
+    final v = double.tryParse(input.trim().replaceAll(',', '')) ?? 0;
     return (v * 1000).round();
   }
 
@@ -320,6 +321,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 )
                               : DropdownButtonHideUnderline(
                                   child: DropdownButton<int?>(
+                                    dropdownColor: Colors.white,
+                                    style: const TextStyle(color: Colors.black87, fontFamily: 'Cairo'),
                                     value: _selectedGroupId,
                                     isExpanded: true,
                                     items: [
@@ -363,7 +366,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   _label('سعر الشراء'),
                   TextFormField(
-                    controller: _buyPriceCtrl,
+                    controller: _buyPriceCtrl, inputFormatters: [ThousandsFormatter()],
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
@@ -372,7 +375,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   _label('سعر البيع - تجزئة'),
                   TextFormField(
-                    controller: _sell1Ctrl,
+                    controller: _sell1Ctrl, inputFormatters: [ThousandsFormatter()],
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
@@ -381,7 +384,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   _label('سعر البيع - جملة'),
                   TextFormField(
-                    controller: _sell2Ctrl,
+                    controller: _sell2Ctrl, inputFormatters: [ThousandsFormatter()],
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
@@ -390,7 +393,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   _label('سعر البيع - حد أدنى للسعر'),
                   TextFormField(
-                    controller: _sell3Ctrl,
+                    controller: _sell3Ctrl, inputFormatters: [ThousandsFormatter()],
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,

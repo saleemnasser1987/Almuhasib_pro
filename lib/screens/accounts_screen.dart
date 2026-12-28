@@ -1,5 +1,7 @@
+import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/database/chart_of_accounts.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -152,7 +154,11 @@ Future<List<_AccOpt>> loadAccountOptions() async {
   final repo = PartiesRepository();
   final out = <_AccOpt>[];
 
-  final accs = await db.query('accounts', orderBy: 'name ASC');
+  final accs = await db.query('accounts',
+      where: "code LIKE 'BANK-%' OR code LIKE 'CASH-%' OR code LIKE 'PETTY%' "
+          "OR code LIKE 'WALLET-%' OR code IN (?, ?)",
+      whereArgs: [ChartOfAccounts.cashCode, ChartOfAccounts.bankCode],
+      orderBy: 'name ASC');
   for (final a in accs) {
     final accId = a['id'] as int?;
     if (accId == null) continue;
@@ -368,7 +374,7 @@ class _LedgerTabState extends State<LedgerTab> {
 
   Future<void> _add() async {
     final amount =
-        ((double.tryParse(_amount.text.trim().replaceAll(',', '.')) ?? 0) *
+        ((double.tryParse(_amount.text.trim().replaceAll(',', '')) ?? 0) *
                 100)
             .round();
     if (_key == null) {
@@ -538,7 +544,7 @@ class _LedgerTabState extends State<LedgerTab> {
                         (o) => DropdownMenuItem(
                           value: o.key,
                           child: Text(
-                            '[${o.group}] ${o.name} (${(o.balance / 100).toStringAsFixed(0)})',
+                            '[${o.group}] ${o.name} (${amountText((o.balance / 100), 0)})',
                             style: const TextStyle(color: Colors.white),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -615,7 +621,7 @@ class _LedgerTabState extends State<LedgerTab> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
-                  controller: _amount,
+                  controller: _amount, inputFormatters: [ThousandsFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -723,7 +729,7 @@ class _LedgerTabState extends State<LedgerTab> {
                           ),
                         ),
                         Text(
-                          '${isIn ? '+' : '-'}${amt.toStringAsFixed(0)}',
+                          '${isIn ? '+' : '-'}${amountText(amt, 0)}',
                           style: TextStyle(
                             color: isIn ? _green : _red,
                             fontWeight: FontWeight.bold,
@@ -765,7 +771,7 @@ class _LedgerTabState extends State<LedgerTab> {
             ),
             const SizedBox(height: 4),
             Text(
-              (bal / 100).toStringAsFixed(0),
+              amountText((bal / 100), 0),
               style: TextStyle(
                 color: c,
                 fontWeight: FontWeight.bold,
@@ -815,7 +821,7 @@ class _DirectoryTabState extends State<DirectoryTab> {
     final name = _name.text.trim();
     if (name.isEmpty) return;
     final opening =
-        ((double.tryParse(_opening.text.trim().replaceAll(',', '.')) ?? 0) *
+        ((double.tryParse(_opening.text.trim().replaceAll(',', '')) ?? 0) *
                 100)
             .round();
     final repo = PartiesRepository();
@@ -944,7 +950,7 @@ class _DirectoryTabState extends State<DirectoryTab> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
-                  controller: _opening,
+                  controller: _opening, inputFormatters: [ThousandsFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -1057,7 +1063,7 @@ class _DirectoryTabState extends State<DirectoryTab> {
                     ),
                   ),
                   Text(
-                    '${(o.balance / 100).toStringAsFixed(0)} ر.ي',
+                    '${amountText((o.balance / 100), 0)} ر.ي',
                     style: TextStyle(
                       color: o.balance >= 0 ? _green : _red,
                       fontWeight: FontWeight.bold,
@@ -1170,10 +1176,10 @@ class _ReportsTabState extends State<ReportsTab> {
             ),
             pw.Text('الفترة: من $fromStr إلى $toStr'),
             pw.Text(
-              'الرصيد الحالي: ${(opt.balance / 100).toStringAsFixed(2)} ر.ي',
+              'الرصيد الحالي: ${amountText((opt.balance / 100), 2)} ر.ي',
             ),
             pw.Text(
-              'صافي حركة الفترة: ${(totalDelta / 100).toStringAsFixed(2)} ر.ي',
+              'صافي حركة الفترة: ${amountText((totalDelta / 100), 2)} ر.ي',
             ),
             pw.SizedBox(height: 12),
             pw.TableHelper.fromTextArray(
@@ -1185,7 +1191,7 @@ class _ReportsTabState extends State<ReportsTab> {
                   '${r['entry_date'] ?? ''}',
                   '${r['description'] ?? ''}',
                   isIn ? 'وارد (+)' : 'منصرف (-)',
-                  '${isIn ? '+' : '-'}${amt.toStringAsFixed(2)}',
+                  '${isIn ? '+' : '-'}${amountText(amt, 2)}',
                 ];
               }).toList(),
             ),
@@ -1214,13 +1220,13 @@ class _ReportsTabState extends State<ReportsTab> {
       ..writeln(
         'الفترة: ${_fromDate.toIso8601String().substring(0, 10)} إلى ${_toDate.toIso8601String().substring(0, 10)}',
       )
-      ..writeln('الرصيد الحالي: ${(opt.balance / 100).toStringAsFixed(2)} ر.ي')
+      ..writeln('الرصيد الحالي: ${amountText((opt.balance / 100), 2)} ر.ي')
       ..writeln('----------------------------------------');
     for (final r in _statement) {
       final isIn = r['entry_type'] == 'in';
       final amt = ((r['amount_minor'] as int?) ?? 0) / 100;
       buf.writeln(
-        '${r['entry_date']} | ${isIn ? '+' : '-'}${amt.toStringAsFixed(2)} | ${r['description'] ?? ''}',
+        '${r['entry_date']} | ${isIn ? '+' : '-'}${amountText(amt, 2)} | ${r['description'] ?? ''}',
       );
     }
     await Clipboard.setData(ClipboardData(text: buf.toString()));
@@ -1400,7 +1406,7 @@ class _ReportsTabState extends State<ReportsTab> {
                   ),
                 ),
                 Text(
-                  '${(totalDelta / 100).toStringAsFixed(2)} ر.ي',
+                  '${amountText((totalDelta / 100), 2)} ر.ي',
                   style: TextStyle(
                     color: totalDelta >= 0 ? _green : _red,
                     fontWeight: FontWeight.bold,
@@ -1458,7 +1464,7 @@ class _ReportsTabState extends State<ReportsTab> {
                       ),
                     ),
                     Text(
-                      '${isIn ? '+' : '-'}${amt.toStringAsFixed(0)}',
+                      '${isIn ? '+' : '-'}${amountText(amt, 0)}',
                       style: TextStyle(
                         color: isIn ? _green : _red,
                         fontWeight: FontWeight.bold,

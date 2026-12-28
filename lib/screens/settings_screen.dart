@@ -232,13 +232,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final langCode = (_config['languageCode'] ?? 'ar').toString();
     final themeMode = (_config['themeMode'] ?? 'dark').toString();
 
     final items = <(String, String, VoidCallback)>[
       (
-        'اللغة والمظهر',
-        '${langCode == 'en' ? 'English' : 'العربية'} / ${themeMode == 'light' ? 'فاتح' : 'داكن'}',
+        'المظهر',
+        '${themeMode == 'light' ? 'فاتح' : 'داكن'}',
         () => _openSubPage(_AppearanceSettingsPage(config: _config)),
       ),
       (
@@ -260,16 +259,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         'إعدادات النظام',
         _config['appLabel'].toString(),
         () => _editSimpleValue(title: 'اسم النظام', keyName: 'appLabel', hint: 'محاسبي برو'),
-      ),
-      (
-        'إعدادات الضريبة',
-        '${_config['taxRate']}%',
-        () => _editSimpleValue(
-          title: 'نسبة الضريبة (%)',
-          keyName: 'taxRate',
-          hint: '0',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        ),
       ),
       (
         'إعدادات العملة',
@@ -332,7 +321,7 @@ class _AppearanceSettingsPageState extends State<_AppearanceSettingsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('اللغة والمظهر'),
+        title: const Text('المظهر'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, {
@@ -356,12 +345,6 @@ class _AppearanceSettingsPageState extends State<_AppearanceSettingsPage> {
                   groupValue: _lang,
                   title: const Text('العربية'),
                   onChanged: (v) => setState(() => _lang = v ?? 'ar'),
-                ),
-                RadioListTile<String>(
-                  value: 'en',
-                  groupValue: _lang,
-                  title: const Text('English'),
-                  onChanged: (v) => setState(() => _lang = v ?? 'en'),
                 ),
               ],
             ),
@@ -446,8 +429,6 @@ class _StoreSettingsPageState extends State<_StoreSettingsPage> {
         padding: const EdgeInsets.all(14),
         children: [
           TextField(controller: _nameAr, style: const TextStyle(color: Colors.black87), decoration: const InputDecoration(hintText: 'اسم الشركة بالعربية')),
-          const SizedBox(height: 10),
-          TextField(controller: _nameEn, style: const TextStyle(color: Colors.black87), decoration: const InputDecoration(hintText: 'اسم الشركة بالإنجليزية')),
           const SizedBox(height: 10),
           TextField(controller: _invPrefix, style: const TextStyle(color: Colors.black87), decoration: const InputDecoration(hintText: 'بادئة فواتير البيع')),
           const SizedBox(height: 10),

@@ -21,6 +21,7 @@ import 'reports_screen.dart';
 import 'sales_invoice_screen.dart';
 import 'invoices_screen.dart';
 import 'settings_screen.dart';
+import 'stock_screen.dart';
 import 'suppliers_screen.dart';
 
 typedef _Module = (String, IconData, Widget);
@@ -112,6 +113,7 @@ class HomeScreen extends StatelessWidget {
                     Colors.white, const PurchaseInvoiceScreen()),
               ]),
               ..._section(context, 'البضاعة', [
+                ('الجرد وحركة الأصناف', Icons.fact_check, const StockScreen()),
                 ('المخزون', Icons.inventory_2, const InventoryScreen()),
                 ('إضافة صنف', Icons.add_box, const AddProductScreen()),
                 ('التصنيفات', Icons.category, const AddCategoryScreen()),
