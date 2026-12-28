@@ -10,7 +10,6 @@ class DashboardCard extends StatefulWidget {
 }
 
 class _DashboardCardState extends State<DashboardCard> {
-  static const lowStockMilli = 5000; // 5 وحدات
   int count = 0, sales = 0, profit = 0;
   List<Map<String, Object?>> low = [];
   bool failed = false;
@@ -40,8 +39,8 @@ class _DashboardCardState extends State<DashboardCard> {
           .first;
       final rows = await db.rawQuery(
           'SELECT name, stock_milli FROM products '
-          'WHERE active=1 AND is_service=0 AND stock_milli<=? ORDER BY stock_milli, name',
-          [lowStockMilli]);
+          'WHERE active=1 AND is_service=0 AND stock_milli<=min_stock_milli '
+          'ORDER BY stock_milli, name');
       if (!mounted) return;
       setState(() {
         count = (s['c'] as num).toInt();
@@ -89,7 +88,7 @@ class _DashboardCardState extends State<DashboardCard> {
       return TextButton(onPressed: _load, child: const Text('تعذر تحميل الملخص، أعد المحاولة'));
     }
     return Card(
-      color: const Color(0xFF1E293B),
+      color: const Color(0xFF17393E),
       margin: const EdgeInsets.only(bottom: 16),
       child: Padding(
         padding: const EdgeInsets.all(12),

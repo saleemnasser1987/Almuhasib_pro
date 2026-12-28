@@ -99,7 +99,7 @@ class _QuickAddProductSheetState extends State<_QuickAddProductSheet> {
         ),
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF0D4DA1), Color(0xFF0A2A6B)],
+            colors: [Color(0xFF17393E), Color(0xFF0F2A2E)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -195,7 +195,7 @@ class _QuickAddProductSheetState extends State<_QuickAddProductSheet> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.red,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
@@ -215,7 +215,7 @@ class _QuickAddProductSheetState extends State<_QuickAddProductSheet> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.cyan,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
@@ -267,7 +267,7 @@ class _QuickAddProductSheetState extends State<_QuickAddProductSheet> {
           filled: true,
           fillColor: Colors.white.withValues(alpha: 0.92),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(14),
             borderSide: BorderSide.none,
           ),
           contentPadding:
@@ -371,7 +371,7 @@ class _PartyPickerSheetState extends State<_PartyPickerSheet> {
         ),
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF0D4DA1), Color(0xFF0A2A6B)],
+            colors: [Color(0xFF17393E), Color(0xFF0F2A2E)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -398,7 +398,7 @@ class _PartyPickerSheetState extends State<_PartyPickerSheet> {
                 filled: true,
                 fillColor: Colors.white,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -531,7 +531,7 @@ class _QuickAddPartySheetState extends State<_QuickAddPartySheet> {
         ),
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF0D4DA1), Color(0xFF0A2A6B)],
+            colors: [Color(0xFF17393E), Color(0xFF0F2A2E)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -564,7 +564,7 @@ class _QuickAddPartySheetState extends State<_QuickAddPartySheet> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.cyan,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
                   child: Text(
@@ -609,7 +609,7 @@ class _QuickAddPartySheetState extends State<_QuickAddPartySheet> {
           filled: true,
           fillColor: Colors.white.withValues(alpha: 0.92),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(14),
             borderSide: BorderSide.none,
           ),
         ),
