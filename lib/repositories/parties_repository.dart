@@ -176,7 +176,8 @@ class PartiesRepository {
       throw ArgumentError('Name cannot be empty.');
     }
     final db = await _db.database;
-    return db.insert(
+    try {
+      return await db.insert(
       _tableFor(type),
       {
         'name': cleanName,
@@ -188,6 +189,10 @@ class PartiesRepository {
       },
       conflictAlgorithm: ConflictAlgorithm.abort,
     );
+    } on DatabaseException catch (e) {
+      if (e.isUniqueConstraintError()) throw const _DuplicatePhone();
+      rethrow;
+    }
   }
 
   Future<void> updateDetails(PartyType type, PartyRecord record) async {
@@ -321,4 +326,10 @@ class PartiesRepository {
         return 'employees';
     }
   }
+}
+
+class _DuplicatePhone implements Exception {
+  const _DuplicatePhone();
+  @override
+  String toString() => 'رقم الهاتف مسجل لشخص آخر، استخدم رقماً مختلفاً أو اتركه فارغاً';
 }
