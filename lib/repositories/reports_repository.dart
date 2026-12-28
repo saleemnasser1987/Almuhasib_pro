@@ -343,7 +343,8 @@ class ReportsRepository {
       SELECT
         p.id AS party_id,
         p.name AS party_name,
-        p.opening_balance_minor + COALESCE(tx.tx_balance, 0) AS balance_minor
+        p.opening_balance_minor
+          + COALESCE(tx.tx_balance, 0) * (CASE WHEN ? = 'supplier' THEN -1 ELSE 1 END) AS balance_minor
       FROM $table p
       LEFT JOIN (
         SELECT party_id, SUM(balance_delta) AS tx_balance
@@ -363,12 +364,15 @@ class ReportsRepository {
           UNION ALL
           SELECT x.party_id, r.credit_minor FROM purchase_returns r
           JOIN purchases x ON x.id = r.purchase_id WHERE x.party_type = ?
+          UNION ALL
+          SELECT party_id, CASE voucher_type WHEN 'payment' THEN amount_minor ELSE -amount_minor END
+          FROM vouchers WHERE sale_id IS NULL AND purchase_id IS NULL AND party_type = ?
         )
         GROUP BY party_id
       ) tx ON tx.party_id = p.id
       WHERE p.active = 1
       ORDER BY p.name COLLATE NOCASE ASC
-    ''', [partyType, partyType, partyType, partyType]);
+    ''', [partyType, partyType, partyType, partyType, partyType, partyType]);
 
     return rows
         .map(
