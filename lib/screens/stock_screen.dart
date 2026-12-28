@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
 import '../core/database/chart_of_accounts.dart';
+import '../services/report_pdf.dart';
 import '../utils/formatters.dart';
 
 int _int(Object? v) => (v as num).toInt();
@@ -190,6 +191,35 @@ class _ProductMovementScreenState extends State<ProductMovementScreen> {
     }
   }
 
+  Future<void> _print() async {
+    var balance = stock;
+    final rows = <List<String>>[];
+    for (final m in moves) {
+      final delta = _int(m['qty_delta_milli']);
+      rows.add([
+        '${m['at']}'.substring(0, 16),
+        '${m['note'] ?? labels[m['source']] ?? m['source']} ${m['invoice'] ?? ''}',
+        delta > 0 ? _qty(delta) : '',
+        delta < 0 ? _qty(-delta) : '',
+        _qty(balance),
+      ]);
+      balance -= delta;
+    }
+    try {
+      await printTable(
+        'حركة الصنف: ${widget.name}',
+        ['الرصيد قبل أول حركة: ${_qty(balance)}', 'الرصيد الحالي: ${_qty(stock)}'],
+        ['التاريخ', 'البيان', 'وارد', 'صادر', 'الرصيد'],
+        rows.reversed.toList(),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('تعذرت الطباعة: $e')));
+      }
+    }
+  }
+
   static const labels = {
     'opening': 'رصيد افتتاحي',
     'sale': 'بيع',
@@ -216,7 +246,9 @@ class _ProductMovementScreenState extends State<ProductMovementScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: Text(widget.name)),
+        appBar: AppBar(title: Text(widget.name), actions: [
+          IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: _print),
+        ]),
         floatingActionButton: FloatingActionButton.extended(
             onPressed: _adjust,
             icon: const Icon(Icons.fact_check),

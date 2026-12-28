@@ -21,6 +21,7 @@ import 'reports_screen.dart';
 import 'sales_invoice_screen.dart';
 import 'invoices_screen.dart';
 import 'settings_screen.dart';
+import 'statement_screen.dart';
 import 'stock_screen.dart';
 import 'suppliers_screen.dart';
 
@@ -133,7 +134,7 @@ class HomeScreen extends StatelessWidget {
                 ('العملاء', Icons.people, const CustomersScreen()),
                 ('الموردون', Icons.local_shipping, const SuppliersScreen()),
                 ('الموظفون', Icons.badge, const EmployeesScreen()),
-                ('كشف طرف', Icons.account_box, const PartyScreen(title: 'كشف حساب طرف', partyType: PartyType.customer)),
+                ('طباعة كشف حساب', Icons.print, const StatementScreen()),
                 ('نشاط الشركة', Icons.business, const CompanyActivityScreen()),
               ]),
             ],
