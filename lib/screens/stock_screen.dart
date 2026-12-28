@@ -47,7 +47,7 @@ class _StockScreenState extends State<StockScreen> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
-              style: const TextStyle(color: Colors.black87),
+              style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(
                   hintText: 'بحث باسم الصنف', prefixIcon: Icon(Icons.search)),
               onChanged: (v) => setState(() => query = v.trim()),
@@ -104,7 +104,7 @@ class _ProductMovementScreenState extends State<ProductMovementScreen> {
     final product =
         await db.query('products', where: 'id=?', whereArgs: [widget.id]);
     final result = await db.rawQuery('''
-      SELECT m.source, m.qty_delta_milli, datetime(m.created_at,'localtime') AS at,
+      SELECT m.note, m.source, m.qty_delta_milli, datetime(m.created_at,'localtime') AS at,
         COALESCE(s.invoice_number, p.invoice_number) AS invoice
       FROM inventory_movements m
       LEFT JOIN sale_items si ON si.id=m.sale_item_id
@@ -129,7 +129,7 @@ class _ProductMovementScreenState extends State<ProductMovementScreen> {
         title: const Text('تسوية الجرد'),
         content: TextField(
           autofocus: true,
-          style: const TextStyle(color: Colors.black87),
+          style: const TextStyle(color: Colors.white),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
               labelText: 'الكمية الفعلية (المسجلة ${_qty(stock)})'),
@@ -205,7 +205,7 @@ class _ProductMovementScreenState extends State<ProductMovementScreen> {
     for (final m in moves) {
       final delta = _int(m['qty_delta_milli']);
       lines.add(ListTile(
-        title: Text('${labels[m['source']] ?? m['source']} ${m['invoice'] ?? ''}'),
+        title: Text('${m['note'] ?? labels[m['source']] ?? m['source']} ${m['invoice'] ?? ''}'),
         subtitle: Text('${'${m['at']}'.substring(0, 16)}\nالرصيد بعدها: ${_qty(balance)}'),
         trailing: Text('${delta > 0 ? '+' : '-'}${_qty(delta.abs())}',
             style: TextStyle(

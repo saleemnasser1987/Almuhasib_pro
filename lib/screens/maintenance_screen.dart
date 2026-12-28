@@ -213,6 +213,12 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
               'UPDATE products SET stock_milli = stock_milli - 1000 WHERE id=?',
               [_partId],
             );
+          await txn.insert('inventory_movements', {
+            'product_id': _partId,
+            'source': 'adjustment',
+            'qty_delta_milli': -1000,
+            'note': 'سحب لتذكرة صيانة ($partName)',
+          });
           }
         }
 

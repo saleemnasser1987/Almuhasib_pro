@@ -1,3 +1,4 @@
+import '../widgets/lock_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../repositories/settings_repository.dart';
@@ -76,6 +77,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _toggleAppLock() async {
+    final prefs = await SharedPreferences.getInstance();
+    final enabled = prefs.getBool(appLockKey) ?? false;
+    final pin = westernDigits(await AppLockService.getPin());
+    if (!mounted) return;
+    var typed = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(enabled ? 'إيقاف قفل التطبيق' : 'تفعيل قفل التطبيق'),
+        content: TextField(
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'رمز PIN الحالي'),
+          onChanged: (v) => typed = v,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, westernDigits(typed) == pin),
+              child: const Text('تأكيد')),
+        ],
+      ),
+    );
+    if (ok == null || !mounted) return;
+    if (ok) await prefs.setBool(appLockKey, !enabled);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(!ok
+            ? 'رمز غير صحيح'
+            : enabled
+                ? 'تم إيقاف القفل'
+                : 'تم تفعيل القفل')));
+  }
+
   Future<void> _changePinDialog() async {
     final currentPin = await AppLockService.getPin();
     if (!mounted) return;
@@ -99,7 +135,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 controller: currentCtrl,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                style: const TextStyle(color: Colors.black87),
+                style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(hintText: 'رمز PIN الحالي'),
               ),
               const SizedBox(height: 10),
@@ -107,7 +143,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 controller: newCtrl,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                style: const TextStyle(color: Colors.black87),
+                style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(hintText: 'رمز PIN الجديد (4 أرقام على الأقل)'),
               ),
               const SizedBox(height: 10),
@@ -115,7 +151,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 controller: confirmCtrl,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                style: const TextStyle(color: Colors.black87),
+                style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                   hintText: 'تأكيد رمز PIN الجديد',
                   errorText: errorText,
@@ -161,6 +197,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (saved == true && newPinValue.isNotEmpty) {
       await AppLockService.setPin(newPinValue);
+      await (await SharedPreferences.getInstance()).setBool(appLockKey, true);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تم تحديث رمز PIN بنجاح')),
@@ -183,7 +220,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: TextField(
           controller: ctrl,
           keyboardType: keyboardType,
-          style: const TextStyle(color: Colors.black87),
+          style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(hintText: hint),
         ),
         actions: [
@@ -236,11 +273,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final items = <(String, String, VoidCallback)>[
       (
-        'المظهر',
-        '${themeMode == 'light' ? 'فاتح' : 'داكن'}',
-        () => _openSubPage(_AppearanceSettingsPage(config: _config)),
-      ),
-      (
         'إعدادات الفواتير',
         _config['storeNameAr'].toString(),
         () => _openSubPage(_StoreSettingsPage(config: _config)),
@@ -265,6 +297,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         '${_config['currencyName']} (${_config['currencySymbol']})',
         () => _openSubPage(_CurrencyPage(config: _config)),
       ),
+      ('قفل التطبيق', 'تفعيل أو إيقاف طلب PIN عند الفتح', _toggleAppLock),
       ('تغيير رمز PIN', 'تحديث رمز الحماية', _changePinDialog),
       ('النسخ الاحتياطي والاستعادة', 'حفظ البيانات أو استرجاعها من ملف', () => _openSubPage(const BackupScreen())),
       ('الإقفال السنوي', _config['lastAnnualClosing'].toString(), _annualClosing),
@@ -428,11 +461,11 @@ class _StoreSettingsPageState extends State<_StoreSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          TextField(controller: _nameAr, style: const TextStyle(color: Colors.black87), decoration: const InputDecoration(hintText: 'اسم الشركة بالعربية')),
+          TextField(controller: _nameAr, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'اسم الشركة بالعربية')),
           const SizedBox(height: 10),
-          TextField(controller: _invPrefix, style: const TextStyle(color: Colors.black87), decoration: const InputDecoration(hintText: 'بادئة فواتير البيع')),
+          TextField(controller: _invPrefix, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'بادئة فواتير البيع')),
           const SizedBox(height: 10),
-          TextField(controller: _purPrefix, style: const TextStyle(color: Colors.black87), decoration: const InputDecoration(hintText: 'بادئة فواتير الشراء')),
+          TextField(controller: _purPrefix, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'بادئة فواتير الشراء')),
         ],
       ),
     );

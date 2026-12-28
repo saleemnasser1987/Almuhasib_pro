@@ -172,7 +172,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       hintText: hint,
       hintStyle: const TextStyle(color: Colors.black38),
       filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.92),
+      fillColor: const Color(0xFF1F474D),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(22),
         borderSide: BorderSide.none,
@@ -281,7 +281,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             decoration: BoxDecoration(
                               color: _isService
                                   ? Colors.cyanAccent
-                                  : Colors.white.withValues(alpha: 0.92),
+                                  : const Color(0xFF1F474D),
                               borderRadius: BorderRadius.circular(22),
                             ),
                             child: Center(
@@ -310,7 +310,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           padding:
                               const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.92),
+                            color: const Color(0xFF1F474D),
                             borderRadius: BorderRadius.circular(22),
                           ),
                           child: _loadingGroups

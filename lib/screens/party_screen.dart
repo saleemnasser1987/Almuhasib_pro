@@ -125,7 +125,11 @@ class _PartyScreenState extends State<PartyScreen> {
                   controller: openingCtrl, inputFormatters: [ThousandsFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(hintText: 'الرصيد الافتتاحي'),
+                  decoration: InputDecoration(
+                    labelText: 'الرصيد الافتتاحي',
+                    helperText: widget.partyType == PartyType.supplier
+                        ? 'مبلغ للمورد عليك (دائن)'
+                        : 'مبلغ لك عليه (مدين)'),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return null;
                     try {

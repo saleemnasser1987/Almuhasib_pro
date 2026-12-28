@@ -1,3 +1,4 @@
+import 'maintenance_screen.dart';
 import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
@@ -334,29 +335,11 @@ class _PartsInventoryTabState extends State<PartsInventoryTab> {
                             backgroundColor: _green,
                           ),
                           onPressed: () async {
-                            final db = await AppDatabase.instance.database;
-                            if (stockMilli < 1000) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('القطعة غير متوفرة'),
-                                ),
-                              );
-                              return;
-                            }
-                            await db.rawUpdate(
-                              'UPDATE products SET stock_milli = stock_milli - 1000 WHERE id=?',
-                              [partId],
-                            );
+                            await Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => const MaintenanceScreen()));
                             await _load();
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('تم سحب قطعة للتركيب'),
-                              ),
-                            );
                           },
-                          child: const Text('سحب للتركيب'),
+                          child: const Text('تركيب في تذكرة'),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -672,8 +655,11 @@ class _ScrapTabState extends State<ScrapTab> {
 
     final db = await AppDatabase.instance.database;
     await db.transaction((txn) async {
+      final from = [scrap['device'], scrap['seller']]
+          .where((v) => v != null && '$v'.trim().isNotEmpty)
+          .join(' - ');
       final pid = await txn.insert('products', {
-        'name': trimmedPartName,
+        'name': '$trimmedPartName ($from)',
         'category': 'شاشات وقطع غيار',
         'barcode': 'PRT-${DateTime.now().millisecondsSinceEpoch}',
         'stock_milli': qtyInt * 1000,
@@ -682,6 +668,12 @@ class _ScrapTabState extends State<ScrapTab> {
         'wholesale_price_minor': wholesaleMinor,
         'sell_price_minor': retailMinor,
         'active': 1,
+      });
+      await txn.insert('inventory_movements', {
+        'product_id': pid,
+        'source': 'adjustment',
+        'qty_delta_milli': 1000,
+        'note': 'تشليح من $from',
       });
       await txn.insert('scrap_parts', {
         'scrap_id': scrap['id'],

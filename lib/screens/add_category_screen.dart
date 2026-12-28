@@ -95,7 +95,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
                       hintText: 'ادخل اسم التصنيف',
                       hintStyle: const TextStyle(color: Colors.white54),
                       filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.92),
+                      fillColor: const Color(0xFF1F474D),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(22),
                         borderSide: BorderSide.none,
