@@ -249,7 +249,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   TextFormField(
                     controller: _nameCtrl,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black87),
+                    style: const TextStyle(color: Colors.white),
                     decoration: _fieldDecoration('ادخل اسم الصنف'),
                     validator: (v) =>
                         (v == null || v.trim().isEmpty) ? 'مطلوب' : null,
@@ -266,7 +266,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         child: TextFormField(
                           controller: _notesCtrl,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.black87),
+                          style: const TextStyle(color: Colors.white),
                           decoration: _fieldDecoration(
                               'ادخل ملاحظات الصنف ان وجدت'),
                         ),
@@ -370,7 +370,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black87),
+                    style: const TextStyle(color: Colors.white),
                     decoration: _fieldDecoration('ريال يمني'),
                   ),
                   _label('سعر البيع - تجزئة'),
@@ -379,7 +379,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black87),
+                    style: const TextStyle(color: Colors.white),
                     decoration: _fieldDecoration('ادخل سعر البيع الأول'),
                   ),
                   _label('سعر البيع - جملة'),
@@ -388,7 +388,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black87),
+                    style: const TextStyle(color: Colors.white),
                     decoration: _fieldDecoration('ادخل سعر البيع الثاني'),
                   ),
                   _label('سعر البيع - حد أدنى للسعر'),
@@ -397,7 +397,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black87),
+                    style: const TextStyle(color: Colors.white),
                     decoration: _fieldDecoration('ادخل سعر البيع الثالث'),
                   ),
                   _label('الكمية المتوفرة في المخزن'),
@@ -407,7 +407,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black87),
+                    style: const TextStyle(color: Colors.white),
                     decoration: _fieldDecoration(_isService
                         ? 'الصنف الخدمي بدون مخزون'
                         : 'ادخل الكمية كرصيد افتتاحي ان وجدت'),

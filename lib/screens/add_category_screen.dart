@@ -90,10 +90,10 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
                   TextField(
                     controller: _nameCtrl,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black87),
+                    style: const TextStyle(color: Colors.white),
                     decoration: InputDecoration(
                       hintText: 'ادخل اسم التصنيف',
-                      hintStyle: const TextStyle(color: Colors.black38),
+                      hintStyle: const TextStyle(color: Colors.white54),
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.92),
                       border: OutlineInputBorder(

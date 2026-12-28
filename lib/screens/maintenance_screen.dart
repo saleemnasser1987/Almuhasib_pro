@@ -1,3 +1,4 @@
+import 'purchase_invoice_screen.dart';
 import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -129,7 +130,7 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
 
     final parts = await db.query(
       'products',
-      where: "category='شاشات وقطع غيار' AND active=1 AND stock_milli>0",
+      where: "is_service=0 AND active=1 AND stock_milli>0",
       orderBy: 'name ASC',
     );
 
@@ -358,6 +359,15 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
                 const SizedBox(height: 10),
                 _f(_issue, 'وصف العطل *'),
                 const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: () async {
+                    await Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const PurchaseInvoiceScreen()));
+                    await _load();
+                  },
+                  icon: const Icon(Icons.add_shopping_cart),
+                  label: const Text('القطعة غير متوفرة؟ اشترِها من مورد'),
+                ),
                 DropdownButtonFormField<int?>(
                   initialValue: safePartId,
                   dropdownColor: _card,

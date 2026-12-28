@@ -180,15 +180,15 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             TextField(
               controller: qtyCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: const TextStyle(color: Colors.black87),
-              decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'الكمية', labelStyle: TextStyle(color: Colors.black87)),
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(filled: true, fillColor: Color(0xFF1F474D), labelText: 'الكمية', labelStyle: TextStyle(color: Colors.white)),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: costCtrl, inputFormatters: [ThousandsFormatter()],
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: const TextStyle(color: Colors.black87),
-              decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'تكلفة الوحدة', labelStyle: TextStyle(color: Colors.black87)),
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(filled: true, fillColor: Color(0xFF1F474D), labelText: 'تكلفة الوحدة', labelStyle: TextStyle(color: Colors.white)),
             ),
           ],
         ),
@@ -348,7 +348,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   InputDecoration _bottomFieldDecoration(String label) {
     return InputDecoration(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: Color(0xFF1F474D),
       labelText: label,
       labelStyle: const TextStyle(color: AppTheme.bgDark, fontWeight: FontWeight.w700),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
@@ -605,7 +605,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                       child: TextField(
                         controller: _discountCtrl, inputFormatters: [ThousandsFormatter()],
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        style: const TextStyle(color: Colors.black87),
+                        style: const TextStyle(color: Colors.white),
                         decoration: _bottomFieldDecoration('الخصم'),
                         onChanged: (_) => setState(() => _syncDefaultPaid()),
                       ),
@@ -615,7 +615,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                       child: TextField(
                         controller: _paidCtrl, inputFormatters: [ThousandsFormatter()],
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        style: const TextStyle(color: Colors.black87),
+                        style: const TextStyle(color: Colors.white),
                         decoration: _bottomFieldDecoration('المدفوع (${_fmtMinor(_paidMinor)})'),
                         onChanged: (_) {
                           _paidTouched = true;

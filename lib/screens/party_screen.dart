@@ -102,7 +102,7 @@ class _PartyScreenState extends State<PartyScreen> {
               children: [
                 TextFormField(
                   controller: nameCtrl,
-                  style: const TextStyle(color: Colors.black87),
+                  style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(hintText: 'الاسم الكامل'),
                   validator: (v) =>
                       (v == null || v.trim().isEmpty) ? 'الاسم مطلوب' : null,
@@ -111,20 +111,20 @@ class _PartyScreenState extends State<PartyScreen> {
                 TextFormField(
                   controller: phoneCtrl,
                   keyboardType: TextInputType.phone,
-                  style: const TextStyle(color: Colors.black87),
+                  style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(hintText: 'رقم الهاتف'),
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: addressCtrl,
-                  style: const TextStyle(color: Colors.black87),
+                  style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(hintText: 'العنوان'),
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: openingCtrl, inputFormatters: [ThousandsFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                  style: const TextStyle(color: Colors.black87),
+                  style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(hintText: 'الرصيد الافتتاحي'),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return null;
@@ -344,10 +344,10 @@ class _PartyScreenState extends State<PartyScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
             child: TextField(
-              style: const TextStyle(color: Colors.black87),
+              style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(
                 hintText: 'بحث بالاسم أو الهاتف...',
-                prefixIcon: Icon(Icons.search, color: Colors.black54),
+                prefixIcon: Icon(Icons.search, color: Colors.white54),
               ),
               onChanged: (v) {
                 _search = v;

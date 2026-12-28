@@ -60,7 +60,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
-              style: const TextStyle(color: Colors.black87),
+              style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(
                   hintText: 'رقم الفاتورة أو الاسم أو الصنف أو التاريخ',
                   prefixIcon: Icon(Icons.search)),

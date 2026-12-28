@@ -34,7 +34,7 @@ class _MinStockScreenState extends State<MinStockScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('${row['name']}'),
         content: TextField(
- style: const TextStyle(color: Colors.black87),
+ style: const TextStyle(color: Colors.white),
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(labelText: 'نبّهني عند هذه الكمية أو أقل'),
@@ -67,7 +67,7 @@ class _MinStockScreenState extends State<MinStockScreen> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
- style: const TextStyle(color: Colors.black87),
+ style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(
                   labelText: 'بحث باسم الصنف', prefixIcon: Icon(Icons.search)),
               onChanged: (v) => setState(() => query = v.trim()),
