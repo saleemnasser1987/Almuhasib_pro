@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 10;
+  static const int schemaVersion = 11;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -98,6 +98,9 @@ class AppDatabase {
     if (version >= 10) {
       await _migrateV9ToV10(db);
     }
+    if (version >= 11) {
+      await _migrateV10ToV11(db);
+    }
   }
 
   static Future<void> _upgradeSchema(Database db, int from, int to) async {
@@ -130,6 +133,9 @@ class AppDatabase {
     }
     if (from < 10 && to >= 10) {
       await _migrateV9ToV10(db);
+    }
+    if (from < 11 && to >= 11) {
+      await _migrateV10ToV11(db);
     }
   }
 
@@ -204,6 +210,12 @@ class AppDatabase {
         created_at TEXT
       )
     ''');
+  }
+
+  static Future<void> _migrateV10ToV11(Database db) async {
+    if (!await _hasColumn(db, 'inventory_movements', 'note')) {
+      await db.execute('ALTER TABLE inventory_movements ADD COLUMN note TEXT');
+    }
   }
 
   static Future<bool> _hasColumn(Database db, String table, String column) async {
