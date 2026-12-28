@@ -37,7 +37,7 @@ class Product {
     if (name.trim().isEmpty) {
       throw ArgumentError('اسم الصنف مطلوب');
     }
-    if (groupId <= 0) {
+    if (groupId < 0) {
       throw ArgumentError('مجموعة الصنف مطلوبة');
     }
     if (lastCostMinor < 0) {
