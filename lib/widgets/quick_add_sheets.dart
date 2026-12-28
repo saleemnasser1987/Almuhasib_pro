@@ -267,7 +267,7 @@ class _QuickAddProductSheetState extends State<_QuickAddProductSheet> {
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.white54),
           filled: true,
-          fillColor: Colors.white.withValues(alpha: 0.92),
+          fillColor: const Color(0xFF1F474D),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
             borderSide: BorderSide.none,
@@ -609,7 +609,7 @@ class _QuickAddPartySheetState extends State<_QuickAddPartySheet> {
         decoration: InputDecoration(
           hintText: hint,
           filled: true,
-          fillColor: Colors.white.withValues(alpha: 0.92),
+          fillColor: const Color(0xFF1F474D),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
             borderSide: BorderSide.none,
