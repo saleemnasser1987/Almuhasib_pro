@@ -37,6 +37,15 @@ jobs:
             flutter create --platforms=android .
           fi
 
+      - name: Enable fingerprint support
+        run: |
+          MAIN=$(find android -name MainActivity.kt | head -1)
+          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' "$MAIN"
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          grep -q USE_BIOMETRIC "$MANIFEST" || sed -i 's|<application|<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application|' "$MANIFEST"
+          grep -q FlutterFragmentActivity "$MAIN"
+          grep -q USE_BIOMETRIC "$MANIFEST"
+
       - name: Cache pub & Gradle
         uses: actions/cache@v4
         with:
