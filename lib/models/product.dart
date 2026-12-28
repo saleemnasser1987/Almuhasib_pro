@@ -72,9 +72,6 @@ class Product {
     }
 
     final groupId = _asInt(map['group_id'], 0);
-    if (groupId <= 0) {
-      throw ArgumentError('مجموعة الصنف مفقودة في القاعدة');
-    }
 
     return Product(
       id: _asIntOrNull(map['id']),
