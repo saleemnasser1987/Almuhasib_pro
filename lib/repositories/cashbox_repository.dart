@@ -51,6 +51,7 @@ class CashboxRepository {
   }
 
   Future<int> recordExpense({
+    int? accountId,
     required String category,
     required String title,
     required int amountMinor,
@@ -77,6 +78,7 @@ class CashboxRepository {
       });
 
       await txn.insert('cash_transactions', {
+        if (accountId != null) 'account_id': accountId,
         'direction': 'out',
         'payment_method': method,
         'amount_minor': amountMinor,
@@ -112,7 +114,7 @@ class CashboxRepository {
       });
       await txn.insert('journal_lines', {
         'entry_id': entryId,
-        'account_id': accounts[assetCode]!,
+        'account_id': (accountId ?? accounts[assetCode]!),
         'debit_minor': 0,
         'credit_minor': amountMinor,
       });
@@ -122,6 +124,7 @@ class CashboxRepository {
   }
 
   Future<int> recordManualCash({
+    int? accountId,
     required CashDirection direction,
     required int amountMinor,
     required String description,
@@ -142,6 +145,7 @@ class CashboxRepository {
     return _db.transaction<int>((txn) async {
       final isIn = direction == CashDirection.inFlow;
       final cashTxId = await txn.insert('cash_transactions', {
+        if (accountId != null) 'account_id': accountId,
         'direction': isIn ? 'in' : 'out',
         'payment_method': method,
         'amount_minor': amountMinor,
@@ -152,7 +156,7 @@ class CashboxRepository {
       final assetCode = method == 'bank'
           ? ChartOfAccounts.bankCode
           : ChartOfAccounts.cashCode;
-      final assetAccountId = accounts[assetCode]!;
+      final assetAccountId = (accountId ?? accounts[assetCode]!);
       final offsetAccountId = await _ensureAccount(
         txn,
         code: offsetAccountCode,
@@ -187,6 +191,7 @@ class CashboxRepository {
   }
 
   Future<int> recordReceipt({
+    int? accountId,
     required String partyType,
     required int partyId,
     required int amountMinor,
@@ -195,6 +200,7 @@ class CashboxRepository {
     String? description,
   }) =>
       _recordVoucher(
+        accountId: accountId,
         voucherType: 'receipt',
         partyType: partyType,
         partyId: partyId,
@@ -205,6 +211,7 @@ class CashboxRepository {
       );
 
   Future<int> recordPayment({
+    int? accountId,
     required String partyType,
     required int partyId,
     required int amountMinor,
@@ -213,6 +220,7 @@ class CashboxRepository {
     String? description,
   }) =>
       _recordVoucher(
+        accountId: accountId,
         voucherType: 'payment',
         partyType: partyType,
         partyId: partyId,
@@ -223,6 +231,7 @@ class CashboxRepository {
       );
 
   Future<int> _recordVoucher({
+    int? accountId,
     required String voucherType,
     required String partyType,
     required int partyId,
@@ -303,6 +312,7 @@ class CashboxRepository {
       });
 
       await txn.insert('cash_transactions', {
+        if (accountId != null) 'account_id': accountId,
         'direction': isReceipt ? 'in' : 'out',
         'payment_method': method,
         'amount_minor': amountMinor,
@@ -326,7 +336,7 @@ class CashboxRepository {
 
       await txn.insert('journal_lines', {
         'entry_id': entryId,
-        'account_id': accounts[isReceipt ? assetCode : partyAccountCode]!,
+        'account_id': isReceipt ? (accountId ?? accounts[assetCode]!) : accounts[partyAccountCode]!,
         'party_type': isReceipt ? null : partyType,
         'party_id': isReceipt ? null : partyId,
         'debit_minor': amountMinor,
@@ -334,7 +344,7 @@ class CashboxRepository {
       });
       await txn.insert('journal_lines', {
         'entry_id': entryId,
-        'account_id': accounts[isReceipt ? partyAccountCode : assetCode]!,
+        'account_id': isReceipt ? accounts[partyAccountCode]! : (accountId ?? accounts[assetCode]!),
         'party_type': isReceipt ? partyType : null,
         'party_id': isReceipt ? partyId : null,
         'debit_minor': 0,
