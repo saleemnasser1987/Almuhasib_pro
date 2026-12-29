@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 class ChartOfAccounts {
   static const String cashCode = '1010';
+  static const String mainCashCode = '1015';
   static const String bankCode = '1020';
   static const String accountsReceivableCode = '1120';
   static const String employeeReceivableCode = '1130';
@@ -20,7 +21,8 @@ class ChartOfAccounts {
   static const String inventoryAdjustmentCode = '5110';
 
   static const List<(String code, String name, String type)> defaultAccounts = [
-    (cashCode, 'الصندوق', 'asset'),
+    (cashCode, 'صندوق اليومية', 'asset'),
+    (mainCashCode, 'الصندوق الرئيسي', 'asset'),
     (bankCode, 'البنك / التحويل', 'asset'),
     (accountsReceivableCode, 'العملاء', 'asset'),
     (employeeReceivableCode, 'ذمم الموظفين', 'asset'),
@@ -49,6 +51,7 @@ class ChartOfAccounts {
       );
     }
     await batch.commit(noResult: true);
+    await txn.rawUpdate("UPDATE accounts SET name='صندوق اليومية' WHERE code=?", [cashCode]);
 
     final codes = defaultAccounts.map((a) => a.$1).toList(growable: false);
     final placeholders = List.filled(codes.length, '?').join(',');
