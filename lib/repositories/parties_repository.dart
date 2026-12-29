@@ -315,7 +315,9 @@ class PartiesRepository {
         SELECT -total_minor, -paid_minor FROM purchases
           WHERE status = 'posted' AND party_type = ? AND party_id = ?
       )
-    ''', [partyStr, partyStr, ...List.filled(5, [partyStr, id]).expand((pair) => pair)]); = (rows.first['bal'] as int?) ?? 0;
+    ''', [partyStr, partyStr, ...List.filled(5, [partyStr, id]).expand((pair) => pair)]);
+
+    final txBalance = (rows.first['bal'] as int?) ?? 0;
     return opening + txBalance;
   }
 
