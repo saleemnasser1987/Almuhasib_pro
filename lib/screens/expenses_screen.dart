@@ -1,3 +1,4 @@
+import '../widgets/money_account_picker.dart';
 import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
@@ -47,6 +48,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<void> _openAddExpenseDialog() async {
     final categoryCtrl = TextEditingController(text: 'تشغيلي');
     final titleCtrl = TextEditingController();
+    int? accountId;
     final amountCtrl = TextEditingController();
 
     final saved = await showDialog<bool>(
@@ -67,6 +69,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               decoration: const InputDecoration(labelText: 'عنوان المصروف'),
             ),
             const SizedBox(height: 12),
+            MoneyAccountPicker(onChanged: (id, _) => accountId = id),
             TextField(
               controller: amountCtrl, inputFormatters: [ThousandsFormatter()],
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -104,6 +107,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
               try {
                 await _repo.recordExpense(
+          accountId: accountId,
                   category: category,
                   title: title,
                   amountMinor: amountMinor,

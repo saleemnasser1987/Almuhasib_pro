@@ -4,6 +4,7 @@ import '../repositories/cashbox_repository.dart';
 import '../services/report_pdf.dart';
 import '../utils/amounts.dart';
 import '../utils/formatters.dart';
+import '../widgets/money_account_picker.dart';
 
 /// سند قبض أو صرف على حساب عميل أو مورد.
 class VoucherScreen extends StatefulWidget {
@@ -15,7 +16,7 @@ class VoucherScreen extends StatefulWidget {
 class _VoucherScreenState extends State<VoucherScreen> {
   bool receipt = true, saving = false;
   String party = 'customer', method = 'cash';
-  int? partyId;
+  int? partyId, accountId;
   List<Map<String, Object?>> parties = [], recent = [];
   final amount = TextEditingController();
   final note = TextEditingController();
@@ -73,6 +74,7 @@ class _VoucherScreenState extends State<VoucherScreen> {
           partyId: id,
           amountMinor: minor,
           paymentMethod: method,
+          accountId: accountId,
           description: note.text.trim().isEmpty ? null : note.text.trim());
       if (!mounted) return;
       amount.clear();
@@ -115,8 +117,10 @@ class _VoucherScreenState extends State<VoucherScreen> {
               });
               _load();
             }),
-            _choice({'cash': 'الصندوق', 'bank': 'البنك'}, method,
-                (v) => setState(() => method = v)),
+            MoneyAccountPicker(onChanged: (id, isBank) {
+              accountId = id;
+              method = isBank ? 'bank' : 'cash';
+            }),
             DropdownButtonFormField<int>(
               key: ValueKey('$party${parties.length}'),
               initialValue: partyId,

@@ -1,3 +1,4 @@
+import '../widgets/money_account_picker.dart';
 import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import '../models/cash_expense.dart';
@@ -48,6 +49,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
   }
 
   Future<void> _openManualDialog(CashDirection direction) async {
+    int? accountId;
     final amountCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     final isIn = direction == CashDirection.inFlow;
@@ -60,6 +62,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            MoneyAccountPicker(onChanged: (id, _) => accountId = id),
             TextField(
               controller: amountCtrl, inputFormatters: [ThousandsFormatter()],
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -109,6 +112,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
 
               try {
                 await _repo.recordManualCash(
+          accountId: accountId,
                   direction: direction,
                   amountMinor: amountMinor,
                   description: desc,
