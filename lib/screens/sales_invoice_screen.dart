@@ -74,7 +74,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     final bankAccounts = await db.query(
       'accounts',
       columns: ['id', 'name'],
-      where: "account_type = 'asset'",
+      where: "code LIKE 'BANK-%' OR code LIKE 'CASH-%' OR code LIKE 'WALLET-%' "
+          "OR code IN ('1010','1015')",
       orderBy: 'name ASC',
     );
     final countRows = await db.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM sales');

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
+import '../services/report_pdf.dart';
 import '../utils/formatters.dart';
 import 'sales_return_screen.dart';
 
@@ -28,7 +29,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     final items = widget.purchase ? 'purchase_items' : 'sale_items';
     final key = widget.purchase ? 'purchase_id' : 'sale_id';
     final result = await db.rawQuery('''
-      SELECT x.invoice_number, x.total_minor, x.status,
+      SELECT x.id, x.paid_minor, x.invoice_number, x.total_minor, x.status,
         datetime(x.created_at,'localtime') AS at,
         CASE x.party_type
           WHEN 'customer' THEN (SELECT name FROM customers WHERE id=x.party_id)
@@ -43,6 +44,36 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         loading = false;
       });
     }
+  }
+
+  Future<void> _share(Map<String, Object?> r) async {
+    final db = await AppDatabase.instance.database;
+    final items = await db.query(widget.purchase ? 'purchase_items' : 'sale_items',
+        where: widget.purchase ? 'purchase_id=?' : 'sale_id=?', whereArgs: [r['id']]);
+    if (!mounted) return;
+    String money(num v) => AppFormatters.formatMoneyMinor(v.toInt());
+    final total = r['total_minor'] as int, paid = r['paid_minor'] as int;
+    await exportTable(
+      context,
+      '${widget.purchase ? 'فاتورة شراء' : 'فاتورة بيع'} ${r['invoice_number']}',
+      [
+        'الاسم: ${r['party'] ?? 'نقدي'}',
+        'التاريخ: ${'${r['at']}'.substring(0, 16)}',
+        'الإجمالي: ${money(total)}',
+        'المدفوع عند الفاتورة: ${money(paid)}',
+        'المتبقي من الفاتورة: ${money(total - paid)}',
+      ],
+      ['الصنف', 'الكمية', 'سعر الوحدة', 'الإجمالي'],
+      [
+        for (final item in items)
+          [
+            '${item['description']}',
+            AppFormatters.formatQtyMilli(item['qty_milli'] as int),
+            money((item['line_total_minor'] as int) * 1000 / (item['qty_milli'] as int)),
+            money(item['line_total_minor'] as int),
+          ],
+      ],
+    );
   }
 
   @override
@@ -85,8 +116,14 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                               '${posted ? '' : ' - ملغاة'}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis),
-                          trailing: Text(AppFormatters.formatMoneyMinor(
-                              (r['total_minor'] as num).toInt())),
+                          trailing: Column(mainAxisSize: MainAxisSize.min, children: [
+                            Text(AppFormatters.formatMoneyMinor(
+                                (r['total_minor'] as num).toInt())),
+                            InkWell(
+                              onTap: () => _share(r),
+                              child: const Icon(Icons.share),
+                            ),
+                          ]),
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(

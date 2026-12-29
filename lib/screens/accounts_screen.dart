@@ -157,7 +157,7 @@ Future<List<_AccOpt>> loadAccountOptions() async {
   final accs = await db.query('accounts',
       where: "code LIKE 'BANK-%' OR code LIKE 'CASH-%' OR code LIKE 'PETTY%' "
           "OR code LIKE 'WALLET-%' OR code IN (?, ?)",
-      whereArgs: [ChartOfAccounts.cashCode, ChartOfAccounts.bankCode],
+      whereArgs: [ChartOfAccounts.cashCode, ChartOfAccounts.mainCashCode],
       orderBy: 'name ASC');
   for (final a in accs) {
     final accId = a['id'] as int?;

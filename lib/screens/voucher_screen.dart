@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
 import '../repositories/cashbox_repository.dart';
+import '../services/report_pdf.dart';
 import '../utils/amounts.dart';
 import '../utils/formatters.dart';
 
@@ -38,7 +39,7 @@ class _VoucherScreenState extends State<VoucherScreen> {
     final rows = await db.query(asked == 'customer' ? 'customers' : 'suppliers',
         columns: ['id', 'name'], where: 'active=1', orderBy: 'name');
     final last = await db.rawQuery('''
-      SELECT v.voucher_number, v.voucher_type, v.amount_minor,
+      SELECT v.description, v.created_at, v.voucher_number, v.voucher_type, v.amount_minor,
         CASE v.party_type
           WHEN 'customer' THEN (SELECT name FROM customers WHERE id=v.party_id)
           WHEN 'supplier' THEN (SELECT name FROM suppliers WHERE id=v.party_id)
@@ -143,6 +144,21 @@ class _VoucherScreenState extends State<VoucherScreen> {
             const SizedBox(height: 16),
             for (final v in recent)
               ListTile(
+                onTap: () => exportTable(
+                  context,
+                  '${v['voucher_type'] == 'receipt' ? 'سند قبض' : 'سند صرف'} ${v['voucher_number']}',
+                  [
+                    'الاسم: ${v['name'] ?? ''}',
+                    'التاريخ: ${'${v['created_at']}'.substring(0, 10)}',
+                  ],
+                  ['البيان', 'المبلغ'],
+                  [
+                    [
+                      '${v['description'] ?? ''}',
+                      AppFormatters.formatMoneyMinor(v['amount_minor'] as int),
+                    ]
+                  ],
+                ),
                 title: Text(
                     '${v['voucher_type'] == 'receipt' ? 'قبض' : 'صرف'}: ${v['name'] ?? ''}'),
                 subtitle: Text('${v['voucher_number']}'),

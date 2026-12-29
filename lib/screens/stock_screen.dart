@@ -206,7 +206,8 @@ class _ProductMovementScreenState extends State<ProductMovementScreen> {
       balance -= delta;
     }
     try {
-      await printTable(
+      await exportTable(
+        context,
         'حركة الصنف: ${widget.name}',
         ['الرصيد قبل أول حركة: ${_qty(balance)}', 'الرصيد الحالي: ${_qty(stock)}'],
         ['التاريخ', 'البيان', 'وارد', 'صادر', 'الرصيد'],

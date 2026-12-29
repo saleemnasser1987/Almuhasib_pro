@@ -74,6 +74,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         actions: [
           IconButton(
             tooltip: 'إظهار المعطلة',
+            tooltip: 'إظهار الأصناف الموقوفة',
             icon: Icon(_includeInactive ? Icons.visibility : Icons.visibility_off),
             onPressed: () {
               setState(() => _includeInactive = !_includeInactive);
@@ -125,9 +126,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               subtitle: Text(
                                 'رصيد: ${_formatMilli(p.stockMilli)} | بيع: ${_formatMinor(p.sellPriceMinor)} | شراء: ${_formatMinor(p.avgCostMinor)}',
                               ),
-                              trailing: Switch(
-                                value: p.isActive,
-                                onChanged: (_) => _toggleActive(p),
+                              trailing: PopupMenuButton<void>(
+                                itemBuilder: (_) => [
+                                  PopupMenuItem<void>(
+                                    onTap: () => _toggleActive(p),
+                                    child: Text(p.isActive ? 'إيقاف الصنف' : 'إعادة تفعيله'),
+                                  ),
+                                ],
                               ),
                             );
                           },

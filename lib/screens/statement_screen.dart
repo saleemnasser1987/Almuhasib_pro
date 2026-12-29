@@ -85,7 +85,9 @@ class _StatementScreenState extends State<StatementScreen> {
           _money(balance),
         ]);
       }
-      await printTable(
+      if (!mounted) return;
+      await exportTable(
+        context,
         'كشف حساب ${type == 'customer' ? 'العميل' : 'المورد'}: ${party['name']}',
         [
           'الرصيد الحالي: ${AppFormatters.formatMoneyMinor(balance)}',
