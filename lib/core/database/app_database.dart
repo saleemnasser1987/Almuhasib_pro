@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 11;
+  static const int schemaVersion = 12;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -101,6 +101,9 @@ class AppDatabase {
     if (version >= 11) {
       await _migrateV10ToV11(db);
     }
+    if (version >= 12) {
+      await _migrateV11ToV12(db);
+    }
   }
 
   static Future<void> _upgradeSchema(Database db, int from, int to) async {
@@ -136,6 +139,9 @@ class AppDatabase {
     }
     if (from < 11 && to >= 11) {
       await _migrateV10ToV11(db);
+    }
+    if (from < 12 && to >= 12) {
+      await _migrateV11ToV12(db);
     }
   }
 
@@ -215,6 +221,40 @@ class AppDatabase {
   static Future<void> _migrateV10ToV11(Database db) async {
     if (!await _hasColumn(db, 'inventory_movements', 'note')) {
       await db.execute('ALTER TABLE inventory_movements ADD COLUMN note TEXT');
+    }
+  }
+
+  static Future<void> _migrateV11ToV12(Database db) async {
+    // القيود اليدوية على الصناديق والبنوك تُرحَّل إلى نفس دفتر اليومية
+    await db.execute('''
+CREATE TRIGGER IF NOT EXISTS manual_post AFTER INSERT ON manual_journal_entries
+WHEN NEW.delta_minor<>0 AND NEW.account_key LIKE 'custom:%'
+  AND EXISTS(SELECT 1 FROM accounts WHERE id=CAST(substr(NEW.account_key,8) AS INTEGER) AND (code LIKE 'BANK-%' OR code LIKE 'CASH-%' OR code LIKE 'WALLET-%' OR code LIKE 'PETTY%' OR code IN ('1010','1015','1020')))
+BEGIN
+  INSERT OR IGNORE INTO accounts(code,name,account_type) VALUES('3010','رأس المال / جاري المالك','equity');
+  INSERT INTO journal_entries(reference,description) VALUES('MAN-'||NEW.id,COALESCE(NEW.description,'قيد يدوي'));
+  INSERT INTO journal_lines(entry_id,account_id,debit_minor,credit_minor)
+    VALUES((SELECT id FROM journal_entries WHERE reference='MAN-'||NEW.id),CAST(substr(NEW.account_key,8) AS INTEGER),MAX(NEW.delta_minor,0),MAX(-NEW.delta_minor,0));
+  INSERT INTO journal_lines(entry_id,account_id,debit_minor,credit_minor)
+    VALUES((SELECT id FROM journal_entries WHERE reference='MAN-'||NEW.id),(SELECT id FROM accounts WHERE code='3010'),MAX(-NEW.delta_minor,0),MAX(NEW.delta_minor,0));
+  INSERT INTO cash_transactions(direction,payment_method,amount_minor,account_id,description)
+    VALUES(CASE WHEN NEW.delta_minor>0 THEN 'in' ELSE 'out' END,
+      CASE WHEN (SELECT code FROM accounts WHERE id=CAST(substr(NEW.account_key,8) AS INTEGER)) LIKE 'BANK-%' THEN 'bank' ELSE 'cash' END,
+      ABS(NEW.delta_minor),CAST(substr(NEW.account_key,8) AS INTEGER),'MAN-'||NEW.id||': '||COALESCE(NEW.description,''));
+END
+''');
+    await db.execute('''
+CREATE TRIGGER IF NOT EXISTS manual_unpost AFTER DELETE ON manual_journal_entries
+BEGIN
+  DELETE FROM journal_lines WHERE entry_id IN (SELECT id FROM journal_entries WHERE reference='MAN-'||OLD.id);
+  DELETE FROM journal_entries WHERE reference='MAN-'||OLD.id;
+  DELETE FROM cash_transactions WHERE description LIKE 'MAN-'||OLD.id||': %';
+END
+''');
+    final old = await db.query('manual_journal_entries');
+    for (final row in old) {
+      await db.delete('manual_journal_entries', where: 'id = ?', whereArgs: [row['id']]);
+      await db.insert('manual_journal_entries', row);
     }
   }
 
