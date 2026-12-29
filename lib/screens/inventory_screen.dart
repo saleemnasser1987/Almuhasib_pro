@@ -74,7 +74,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
         actions: [
           IconButton(
             tooltip: 'إظهار المعطلة',
-            tooltip: 'إظهار الأصناف الموقوفة',
             icon: Icon(_includeInactive ? Icons.visibility : Icons.visibility_off),
             onPressed: () {
               setState(() => _includeInactive = !_includeInactive);
