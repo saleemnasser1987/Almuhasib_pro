@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 12;
+  static const int schemaVersion = 13;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -104,6 +104,9 @@ class AppDatabase {
     if (version >= 12) {
       await _migrateV11ToV12(db);
     }
+    if (version >= 13) {
+      await _migrateV12ToV13(db);
+    }
   }
 
   static Future<void> _upgradeSchema(Database db, int from, int to) async {
@@ -142,6 +145,9 @@ class AppDatabase {
     }
     if (from < 12 && to >= 12) {
       await _migrateV11ToV12(db);
+    }
+    if (from < 13 && to >= 13) {
+      await _migrateV12ToV13(db);
     }
   }
 
@@ -255,6 +261,12 @@ END
     for (final row in old) {
       await db.delete('manual_journal_entries', where: 'id = ?', whereArgs: [row['id']]);
       await db.insert('manual_journal_entries', row);
+    }
+  }
+
+  static Future<void> _migrateV12ToV13(Database db) async {
+    if (!await _hasColumn(db, 'vouchers', 'voided')) {
+      await db.execute('ALTER TABLE vouchers ADD COLUMN voided INTEGER NOT NULL DEFAULT 0');
     }
   }
 
