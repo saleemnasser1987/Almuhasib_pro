@@ -366,7 +366,7 @@ class ReportsRepository {
           JOIN purchases x ON x.id = r.purchase_id WHERE x.party_type = ?
           UNION ALL
           SELECT party_id, CASE voucher_type WHEN 'payment' THEN amount_minor ELSE -amount_minor END
-          FROM vouchers WHERE sale_id IS NULL AND purchase_id IS NULL AND party_type = ?
+          FROM vouchers WHERE sale_id IS NULL AND purchase_id IS NULL AND voided=0 AND party_type = ?
         )
         GROUP BY party_id
       ) tx ON tx.party_id = p.id

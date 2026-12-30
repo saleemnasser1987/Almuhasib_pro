@@ -190,6 +190,36 @@ class CashboxRepository {
     });
   }
 
+  /// يعكس قيد السند وحركة الصندوق، ويبقى السند في السجل ملغى.
+  Future<void> voidVoucher(int id) async {
+    final db = await _db.database;
+    await db.transaction((txn) async {
+      final v = (await txn.query('vouchers', where: 'id=?', whereArgs: [id])).single;
+      if (v['voided'] == 1 || v['sale_id'] != null || v['purchase_id'] != null) {
+        throw StateError('لا يمكن إلغاء هذا السند');
+      }
+      final original = (await txn.query('journal_entries',
+              where: 'reference=?', whereArgs: ['VCH-$id']))
+          .single;
+      final label = 'إلغاء سند ${v['voucher_number']}';
+      final entry = await txn.insert(
+          'journal_entries', {'reference': 'VCH-VOID-$id', 'description': label});
+      await txn.rawInsert(
+          'INSERT INTO journal_lines(entry_id,account_id,party_type,party_id,debit_minor,credit_minor) '
+          'SELECT ?,account_id,party_type,party_id,credit_minor,debit_minor '
+          'FROM journal_lines WHERE entry_id=?',
+          [entry, original['id']]);
+      await txn.insert('cash_transactions', {
+        'direction': v['voucher_type'] == 'receipt' ? 'out' : 'in',
+        'payment_method': v['payment_method'],
+        'amount_minor': v['amount_minor'],
+        'account_id': v['account_id'],
+        'description': label,
+      });
+      await txn.update('vouchers', {'voided': 1}, where: 'id=?', whereArgs: [id]);
+    });
+  }
+
   Future<int> recordReceipt({
     int? accountId,
     required String partyType,

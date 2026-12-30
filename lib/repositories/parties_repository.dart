@@ -310,7 +310,7 @@ class PartiesRepository {
         UNION ALL
         SELECT CASE voucher_type WHEN 'payment' THEN amount_minor ELSE 0 END,
                CASE voucher_type WHEN 'receipt' THEN amount_minor ELSE 0 END
-          FROM vouchers WHERE sale_id IS NULL AND purchase_id IS NULL AND party_type = ? AND party_id = ?
+          FROM vouchers WHERE sale_id IS NULL AND purchase_id IS NULL AND voided=0 AND party_type = ? AND party_id = ?
         UNION ALL
         SELECT -total_minor, -paid_minor FROM purchases
           WHERE status = 'posted' AND party_type = ? AND party_id = ?
