@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase.forTesting(Database database) : _database = database;
 
   static final AppDatabase instance = AppDatabase._();
-  static const int schemaVersion = 13;
+  static const int schemaVersion = 14;
   static const String fileName = 'almuhasib_pro.db';
 
   Database? _database;
@@ -107,6 +107,9 @@ class AppDatabase {
     if (version >= 13) {
       await _migrateV12ToV13(db);
     }
+    if (version >= 14) {
+      await _migrateV13ToV14(db);
+    }
   }
 
   static Future<void> _upgradeSchema(Database db, int from, int to) async {
@@ -148,6 +151,9 @@ class AppDatabase {
     }
     if (from < 13 && to >= 13) {
       await _migrateV12ToV13(db);
+    }
+    if (from < 14 && to >= 14) {
+      await _migrateV13ToV14(db);
     }
   }
 
@@ -268,6 +274,49 @@ END
     if (!await _hasColumn(db, 'vouchers', 'voided')) {
       await db.execute('ALTER TABLE vouchers ADD COLUMN voided INTEGER NOT NULL DEFAULT 0');
     }
+  }
+
+  static Future<void> _migrateV13ToV14(Database db) async {
+    if (!await _hasColumn(db, 'repair_tickets', 'paid_account_id')) {
+      await db.execute('ALTER TABLE repair_tickets ADD COLUMN paid_account_id INTEGER');
+    }
+    await db.execute('''
+CREATE TRIGGER IF NOT EXISTS repair_paid_new AFTER INSERT ON repair_tickets WHEN NEW.paid_minor>0
+BEGIN
+  INSERT OR IGNORE INTO accounts(code,name,account_type) VALUES('1010','صندوق اليومية','asset');
+  INSERT OR IGNORE INTO accounts(code,name,account_type) VALUES('4350','إيرادات الصيانة','income');
+  INSERT INTO journal_entries(reference,description) VALUES('REP-'||NEW.id||'-'||NEW.paid_minor,'تحصيل صيانة: '||NEW.customer_name);
+  INSERT INTO journal_lines(entry_id,account_id,debit_minor,credit_minor) VALUES((SELECT id FROM journal_entries WHERE reference='REP-'||NEW.id||'-'||NEW.paid_minor),COALESCE(NEW.paid_account_id,(SELECT id FROM accounts WHERE code='1010')),NEW.paid_minor,0);
+  INSERT INTO journal_lines(entry_id,account_id,debit_minor,credit_minor) VALUES((SELECT id FROM journal_entries WHERE reference='REP-'||NEW.id||'-'||NEW.paid_minor),(SELECT id FROM accounts WHERE code='4350'),0,NEW.paid_minor);
+  INSERT INTO cash_transactions(direction,payment_method,amount_minor,account_id,description)
+    VALUES('in',CASE WHEN (SELECT code FROM accounts WHERE id=COALESCE(NEW.paid_account_id,(SELECT id FROM accounts WHERE code='1010'))) LIKE 'BANK-%' THEN 'bank' ELSE 'cash' END,
+      NEW.paid_minor,COALESCE(NEW.paid_account_id,(SELECT id FROM accounts WHERE code='1010')),'تحصيل صيانة: '||NEW.customer_name);
+END
+''');
+    await db.execute('''
+CREATE TRIGGER IF NOT EXISTS repair_paid_more AFTER UPDATE OF paid_minor ON repair_tickets WHEN NEW.paid_minor>OLD.paid_minor
+BEGIN
+  INSERT OR IGNORE INTO accounts(code,name,account_type) VALUES('1010','صندوق اليومية','asset');
+  INSERT OR IGNORE INTO accounts(code,name,account_type) VALUES('4350','إيرادات الصيانة','income');
+  INSERT INTO journal_entries(reference,description) VALUES('REP-'||NEW.id||'-'||NEW.paid_minor,'تحصيل صيانة: '||NEW.customer_name);
+  INSERT INTO journal_lines(entry_id,account_id,debit_minor,credit_minor) VALUES((SELECT id FROM journal_entries WHERE reference='REP-'||NEW.id||'-'||NEW.paid_minor),COALESCE(NEW.paid_account_id,(SELECT id FROM accounts WHERE code='1010')),NEW.paid_minor-OLD.paid_minor,0);
+  INSERT INTO journal_lines(entry_id,account_id,debit_minor,credit_minor) VALUES((SELECT id FROM journal_entries WHERE reference='REP-'||NEW.id||'-'||NEW.paid_minor),(SELECT id FROM accounts WHERE code='4350'),0,NEW.paid_minor-OLD.paid_minor);
+  INSERT INTO cash_transactions(direction,payment_method,amount_minor,account_id,description)
+    VALUES('in',CASE WHEN (SELECT code FROM accounts WHERE id=COALESCE(NEW.paid_account_id,(SELECT id FROM accounts WHERE code='1010'))) LIKE 'BANK-%' THEN 'bank' ELSE 'cash' END,
+      NEW.paid_minor-OLD.paid_minor,COALESCE(NEW.paid_account_id,(SELECT id FROM accounts WHERE code='1010')),'تحصيل صيانة: '||NEW.customer_name);
+END
+''');
+    await db.execute('''
+CREATE TRIGGER IF NOT EXISTS repair_part_cost AFTER INSERT ON repair_tickets
+WHEN NEW.part_id IS NOT NULL AND (SELECT avg_cost_minor FROM products WHERE id=NEW.part_id)>0
+BEGIN
+  INSERT OR IGNORE INTO accounts(code,name,account_type) VALUES('5010','تكلفة البضاعة المباعة','expense');
+  INSERT OR IGNORE INTO accounts(code,name,account_type) VALUES('1200','المخزون','asset');
+  INSERT INTO journal_entries(reference,description) VALUES('REPPART-'||NEW.id,'قطعة صيانة: '||NEW.customer_name);
+  INSERT INTO journal_lines(entry_id,account_id,debit_minor,credit_minor) VALUES((SELECT id FROM journal_entries WHERE reference='REPPART-'||NEW.id),(SELECT id FROM accounts WHERE code='5010'),(SELECT avg_cost_minor FROM products WHERE id=NEW.part_id),0);
+  INSERT INTO journal_lines(entry_id,account_id,debit_minor,credit_minor) VALUES((SELECT id FROM journal_entries WHERE reference='REPPART-'||NEW.id),(SELECT id FROM accounts WHERE code='1200'),0,(SELECT avg_cost_minor FROM products WHERE id=NEW.part_id));
+END
+''');
   }
 
   static Future<bool> _hasColumn(Database db, String table, String column) async {
