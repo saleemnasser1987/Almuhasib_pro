@@ -40,7 +40,7 @@ class _VoucherScreenState extends State<VoucherScreen> {
     final rows = await db.query(asked == 'customer' ? 'customers' : 'suppliers',
         columns: ['id', 'name'], where: 'active=1', orderBy: 'name');
     final last = await db.rawQuery('''
-      SELECT v.description, v.created_at, v.voucher_number, v.voucher_type, v.amount_minor,
+      SELECT v.id, v.voided, v.sale_id, v.purchase_id, v.party_type, v.party_id, v.description, v.created_at, v.voucher_number, v.voucher_type, v.amount_minor,
         CASE v.party_type
           WHEN 'customer' THEN (SELECT name FROM customers WHERE id=v.party_id)
           WHEN 'supplier' THEN (SELECT name FROM suppliers WHERE id=v.party_id)
@@ -56,6 +56,41 @@ class _VoucherScreenState extends State<VoucherScreen> {
 
   void _say(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _cancel(Map<String, Object?> v, bool edit) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(edit ? 'تعديل السند' : 'إلغاء السند'),
+        content: Text(edit
+            ? 'سيُلغى السند ${v['voucher_number']} وتُعبأ بياناته لتحفظه من جديد.'
+            : 'إلغاء السند ${v['voucher_number']}؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await CashboxRepository().voidVoucher(v['id'] as int);
+      if (!mounted) return;
+      if (edit) {
+        setState(() {
+          receipt = v['voucher_type'] == 'receipt';
+          party = '${v['party_type']}';
+          parties = [];
+          partyId = v['party_id'] as int?;
+          amount.text = amountText((v['amount_minor'] as int) / 100);
+          note.text = '${v['description'] ?? ''}';
+        });
+        _say('عدّل البيانات واختر الصندوق ثم احفظ');
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) _say(e is StateError ? e.message : 'تعذر الإلغاء: $e');
+    }
+  }
 
   Future<void> _save() async {
     if (saving) return;
@@ -122,7 +157,7 @@ class _VoucherScreenState extends State<VoucherScreen> {
               method = isBank ? 'bank' : 'cash';
             }),
             DropdownButtonFormField<int>(
-              key: ValueKey('$party${parties.length}'),
+              key: ValueKey('$party-${parties.length}-$partyId'),
               initialValue: partyId,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'الاسم'),
@@ -148,7 +183,7 @@ class _VoucherScreenState extends State<VoucherScreen> {
             const SizedBox(height: 16),
             for (final v in recent)
               ListTile(
-                onTap: () => exportTable(
+                onTap: v['voided'] == 1 ? null : () => exportTable(
                   context,
                   '${v['voucher_type'] == 'receipt' ? 'سند قبض' : 'سند صرف'} ${v['voucher_number']}',
                   [
@@ -166,8 +201,19 @@ class _VoucherScreenState extends State<VoucherScreen> {
                 title: Text(
                     '${v['voucher_type'] == 'receipt' ? 'قبض' : 'صرف'}: ${v['name'] ?? ''}'),
                 subtitle: Text('${v['voucher_number']}'),
-                trailing: Text(
-                    AppFormatters.formatMoneyMinor(v['amount_minor'] as int)),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(AppFormatters.formatMoneyMinor(v['amount_minor'] as int)),
+                  if (v['voided'] == 0 && v['sale_id'] == null && v['purchase_id'] == null)
+                    PopupMenuButton<bool>(
+                      onSelected: (edit) => _cancel(v, edit),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: true, child: Text('تعديل')),
+                        PopupMenuItem(value: false, child: Text('إلغاء')),
+                      ],
+                    )
+                  else if (v['voided'] == 1)
+                    const Text('  ملغى'),
+                ]),
               ),
           ]),
         ),

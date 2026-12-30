@@ -24,6 +24,7 @@ import 'settings_screen.dart';
 import 'statement_screen.dart';
 import 'cash_transfer_screen.dart';
 import 'money_accounts_screen.dart';
+import 'profit_screen.dart';
 import 'stock_screen.dart';
 import 'voucher_screen.dart';
 import 'suppliers_screen.dart';
@@ -126,6 +127,7 @@ class HomeScreen extends StatelessWidget {
                 ('الصيانة', Icons.build, const MaintenanceScreen()),
               ]),
               ..._section(context, 'المال', [
+                ('تقرير الأرباح', Icons.trending_up, const ProfitScreen()),
                 ('أرصدة الصناديق والبنوك', Icons.account_balance, const MoneyAccountsScreen()),
                 ('إغلاق اليومية', Icons.move_up, const CashTransferScreen()),
                 ('قبض وصرف', Icons.receipt, const VoucherScreen()),

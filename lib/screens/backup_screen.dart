@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/backup_service.dart';
 
 class BackupScreen extends StatefulWidget {
@@ -31,7 +32,12 @@ class _BackupScreenState extends State<BackupScreen> {
   Future<String?> _export() async {
     final path = await BackupService.createBackup();
     try {
-      await Share.shareXFiles([XFile(path)], text: 'نسخة احتياطية - محاسبي برو');
+      final result =
+          await Share.shareXFiles([XFile(path)], text: 'نسخة احتياطية - محاسبي برو');
+      if (result.status != ShareResultStatus.dismissed) {
+        await (await SharedPreferences.getInstance())
+            .setString('last_backup_at', DateTime.now().toIso8601String());
+      }
     } finally {
       await File(path).delete();
     }

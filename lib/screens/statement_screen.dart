@@ -66,7 +66,7 @@ class _StatementScreenState extends State<StatementScreen> {
           (CASE x.voucher_type WHEN 'receipt' THEN 'سند قبض ' ELSE 'سند صرف ' END) || x.voucher_number,
           x.description, x.amount_minor, x.amount_minor,
           CASE x.voucher_type WHEN 'receipt' THEN -x.amount_minor ELSE x.amount_minor END
-        FROM vouchers x $match AND x.sale_id IS NULL AND x.purchase_id IS NULL
+        FROM vouchers x $match AND x.sale_id IS NULL AND x.purchase_id IS NULL AND x.voided=0
         ORDER BY at
       ''', [...args, ...args, ...args, ...args, ...args]);
       final sign = type == 'customer' ? 1 : -1;
