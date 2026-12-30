@@ -1,3 +1,4 @@
+import '../widgets/money_account_picker.dart';
 import 'purchase_invoice_screen.dart';
 import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
@@ -274,6 +275,48 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
       where: 'id=?',
       whereArgs: [ticket['id']],
     );
+    await _load();
+  }
+
+  Future<void> _collect(Map<String, Object?> ticket) async {
+    final paid = (ticket['paid_minor'] as int?) ?? 0;
+    final left = ((ticket['total_minor'] as int?) ?? 0) - paid;
+    var text = amountText(left / 100);
+    int? accountId;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تحصيل دفعة صيانة'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(
+            initialValue: text,
+            inputFormatters: [ThousandsFormatter()],
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'المبلغ'),
+            onChanged: (v) => text = v,
+          ),
+          MoneyAccountPicker(onChanged: (id, _) => accountId = id),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تحصيل')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final value = double.tryParse(text.replaceAll(',', ''));
+    final minor = value == null || !value.isFinite ? 0 : (value * 100).round();
+    if (minor <= 0 || minor > left) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('المبلغ غير صحيح أو أكبر من المتبقي')));
+      }
+      return;
+    }
+    final db = await AppDatabase.instance.database;
+    await db.update(
+        'repair_tickets', {'paid_minor': paid + minor, 'paid_account_id': accountId},
+        where: 'id=? AND paid_minor=?', whereArgs: [ticket['id'], paid]);
     await _load();
   }
 
@@ -576,7 +619,13 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Row(
+                    if (((t['total_minor'] as int?) ?? 0) > ((t['paid_minor'] as int?) ?? 0))
+              TextButton.icon(
+                onPressed: () => _collect(t),
+                icon: const Icon(Icons.payments),
+                label: const Text('تحصيل دفعة'),
+              ),
+            Row(
                       children: [
                         Expanded(
                           child: ElevatedButton(

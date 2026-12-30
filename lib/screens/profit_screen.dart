@@ -46,6 +46,12 @@ class _ProfitScreenState extends State<ProfitScreen> {
     final stockLoss = await sum('SELECT SUM(l.debit_minor-l.credit_minor) FROM journal_lines l '
         'JOIN journal_entries e ON e.id=l.entry_id JOIN accounts a ON a.id=l.account_id '
         "WHERE a.code='${ChartOfAccounts.inventoryAdjustmentCode}' AND ${within('e.created_at')}");
+    final repairs = await sum('SELECT SUM(l.credit_minor-l.debit_minor) FROM journal_lines l '
+        'JOIN journal_entries e ON e.id=l.entry_id JOIN accounts a ON a.id=l.account_id '
+        "WHERE a.code='4350' AND ${within('e.created_at')}");
+    final parts = await sum('SELECT SUM(l.debit_minor) FROM journal_lines l '
+        'JOIN journal_entries e ON e.id=l.entry_id '
+        "WHERE e.reference LIKE 'REPPART-%' AND ${within('e.created_at')}");
     final net = sales - returns;
     final cost = sold - returned;
     if (mounted && asked == range) {
@@ -55,9 +61,11 @@ class _ProfitScreenState extends State<ProfitScreen> {
             ('صافي المبيعات', net),
             ('تكلفة البضاعة المباعة', cost),
             ('مجمل الربح', net - cost),
+            ('إيرادات الصيانة المحصّلة', repairs),
+            ('تكلفة قطع الصيانة', parts),
             ('المصاريف', expenses),
             ('فروقات الجرد (خسارة)', stockLoss),
-            ('صافي الربح', net - cost - expenses - stockLoss),
+            ('صافي الربح', net - cost + repairs - parts - expenses - stockLoss),
           ]);
     }
   }
