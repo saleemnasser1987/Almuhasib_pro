@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/database/app_database.dart';
+import '../screens/backup_screen.dart';
 import '../repositories/settings_repository.dart';
 import '../utils/formatters.dart';
 
@@ -13,7 +15,7 @@ class DashboardCard extends StatefulWidget {
 class _DashboardCardState extends State<DashboardCard> {
   int count = 0, sales = 0, profit = 0;
   List<Map<String, Object?>> low = [];
-  bool failed = false;
+  bool failed = false, backupDue = false;
 
   @override
   void didChangeDependencies() {
@@ -42,6 +44,9 @@ class _DashboardCardState extends State<DashboardCard> {
           'SELECT name, stock_milli FROM products '
           'WHERE active=1 AND is_service=0 AND stock_milli<=min_stock_milli '
           'ORDER BY stock_milli, name');
+      final last = DateTime.tryParse(
+          (await SharedPreferences.getInstance()).getString('last_backup_at') ?? '');
+      final due = last == null || DateTime.now().difference(last).inDays >= 3;
       if (!mounted) return;
       setState(() {
         count = (s['c'] as num).toInt();
@@ -49,6 +54,7 @@ class _DashboardCardState extends State<DashboardCard> {
         profit = sales - (cost['k'] as num).toInt() + (ret['k'] as num).toInt();
         low = rows;
         failed = false;
+        backupDue = due;
       });
     } catch (_) {
       if (mounted) setState(() => failed = true);
@@ -99,6 +105,17 @@ class _DashboardCardState extends State<DashboardCard> {
             _stat('الربح الإجمالي', AppFormatters.formatMoneyMinor(profit)),
             _stat('الفواتير', '$count'),
           ]),
+          if (backupDue)
+            TextButton.icon(
+              onPressed: () async {
+                await Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => const BackupScreen()));
+                await _load();
+              },
+              icon: const Icon(Icons.backup, color: Colors.orange),
+              label: const Text('حان وقت أخذ نسخة احتياطية',
+                  style: TextStyle(color: Colors.orange)),
+            ),
           if (low.isNotEmpty && SettingsRepository.instance.notifier.value.lowStockAlert)
             TextButton.icon(
               onPressed: _showLow,
