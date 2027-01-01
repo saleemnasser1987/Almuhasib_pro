@@ -25,6 +25,7 @@ import 'statement_screen.dart';
 import 'cash_transfer_screen.dart';
 import 'money_accounts_screen.dart';
 import 'profit_screen.dart';
+import '../widgets/lock_gate.dart';
 import 'stock_screen.dart';
 import 'voucher_screen.dart';
 import 'suppliers_screen.dart';
@@ -90,7 +91,31 @@ class HomeScreen extends StatelessWidget {
       ];
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: isCashier,
+        builder: (context, cashier, _) => cashier ? _cashierHome(context) : _managerHome(context),
+      );
+
+  Widget _cashierHome(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('الكاشير'), actions: [
+            IconButton(
+                tooltip: 'قفل', icon: const Icon(Icons.lock), onPressed: () => lockNow.value++),
+          ]),
+          body: ListView(padding: const EdgeInsets.all(14), children: [
+            Row(children: [
+              _primary(context, 'بيع جديد', Icons.point_of_sale, AppTheme.accentLight,
+                  Colors.black87, const SalesInvoiceScreen()),
+              const SizedBox(width: 10),
+              _primary(context, 'الصيانة', Icons.build, AppTheme.accentBlue, Colors.white,
+                  const MaintenanceScreen()),
+            ]),
+          ]),
+        ),
+      );
+
+  Widget _managerHome(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
           appBar: AppBar(
@@ -99,6 +124,10 @@ class HomeScreen extends StatelessWidget {
               builder: (_, settings, __) => Text(settings.storeNameAr),
             ),
             actions: [
+              IconButton(
+                  tooltip: 'قفل',
+                  icon: const Icon(Icons.lock),
+                  onPressed: () => lockNow.value++),
               IconButton(
                 tooltip: 'الإعدادات',
                 icon: const Icon(Icons.settings),

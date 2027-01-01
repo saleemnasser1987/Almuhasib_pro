@@ -1,3 +1,4 @@
+import '../widgets/lock_gate.dart';
 import '../utils/amounts.dart';
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
@@ -200,7 +201,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           ],
         ),
         actions: [
-          IconButton(
+          if (!isCashier.value) IconButton(
             tooltip: 'الفواتير السابقة',
             icon: const Icon(Icons.receipt_long),
             onPressed: () => Navigator.push(

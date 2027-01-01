@@ -1,3 +1,4 @@
+import '../widgets/lock_gate.dart';
 import '../widgets/money_account_picker.dart';
 import 'purchase_invoice_screen.dart';
 import '../utils/amounts.dart';
@@ -408,6 +409,7 @@ class _RepairTicketsTabState extends State<RepairTicketsTab> {
                 const SizedBox(height: 10),
                 _f(_issue, 'وصف العطل *'),
                 const SizedBox(height: 10),
+                if (!isCashier.value)
                 TextButton.icon(
                   onPressed: () async {
                     await Navigator.push(context,

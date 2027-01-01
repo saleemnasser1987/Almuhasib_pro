@@ -112,6 +112,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : 'تم تفعيل القفل')));
   }
 
+  Future<void> _cashierDialog() async {
+    final prefs = await SharedPreferences.getInstance();
+    final manager = westernDigits(await AppLockService.getPin());
+    if (!mounted) return;
+    void say(String text) =>
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    if (manager == '1234') return say('غيّر رمز المدير 1234 أولاً');
+    var typed = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('رمز الكاشير'),
+        content: TextField(
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+              labelText: '${manager.length} أرقام، أو اتركه فارغاً للحذف'),
+          onChanged: (v) => typed = v,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final pin = westernDigits(typed.trim());
+    if (pin.isEmpty) {
+      await prefs.remove(cashierPinKey);
+      if (mounted) say('حُذف مستخدم الكاشير');
+      return;
+    }
+    if (!RegExp(r'^\d+$').hasMatch(pin) || pin.length != manager.length || pin == manager) {
+      return say('الرمز يجب أن يكون ${manager.length} أرقام ومختلفاً عن رمز المدير');
+    }
+    await prefs.setString(cashierPinKey, pin);
+    await prefs.setBool(appLockKey, true);
+    if (mounted) say('تم حفظ رمز الكاشير وتفعيل القفل');
+  }
+
   Future<void> _changePinDialog() async {
     final currentPin = await AppLockService.getPin();
     if (!mounted) return;
@@ -298,6 +337,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         () => _openSubPage(_CurrencyPage(config: _config)),
       ),
       ('قفل التطبيق', 'تفعيل أو إيقاف طلب PIN عند الفتح', _toggleAppLock),
+      ('مستخدم الكاشير', 'رمز للموظف: بيع وصيانة فقط', _cashierDialog),
       ('تغيير رمز PIN', 'تحديث رمز الحماية', _changePinDialog),
       ('النسخ الاحتياطي والاستعادة', 'حفظ البيانات أو استرجاعها من ملف', () => _openSubPage(const BackupScreen())),
       ('الإقفال السنوي', _config['lastAnnualClosing'].toString(), _annualClosing),
