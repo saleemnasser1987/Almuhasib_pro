@@ -88,6 +88,7 @@ class MahsabiProApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
+          navigatorKey: appNavigator,
           builder: (context, child) => LockGate(child: child!),
           home: const HomeScreen(),
         );
