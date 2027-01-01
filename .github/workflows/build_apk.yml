@@ -46,6 +46,13 @@ jobs:
           grep -q FlutterFragmentActivity "$MAIN"
           grep -q USE_BIOMETRIC "$MANIFEST"
 
+      - name: Enable Bluetooth printing
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          for P in BLUETOOTH BLUETOOTH_ADMIN BLUETOOTH_CONNECT BLUETOOTH_SCAN; do
+            grep -q "android.permission.$P\"" "$MANIFEST" || sed -i "s|<application|<uses-permission android:name=\"android.permission.$P\"/>\n    <application|" "$MANIFEST"
+          done
+
       - name: Cache pub & Gradle
         uses: actions/cache@v4
         with:
