@@ -4,6 +4,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/app_lock_service.dart';
 
 const appLockKey = 'app_lock_enabled';
+const cashierPinKey = 'cashier_pin';
+
+/// صحيح عند الدخول برمز الكاشير.
+final isCashier = ValueNotifier<bool>(false);
+final lockNow = ValueNotifier<int>(0);
+final appNavigator = GlobalKey<NavigatorState>();
 
 String westernDigits(String s) => s.replaceAllMapped(
     RegExp('[٠-٩۰-۹]'), (m) => '${m[0]!.codeUnitAt(0) & 0xF}');
@@ -18,7 +24,7 @@ class LockGate extends StatefulWidget {
 
 class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   bool? locked; // null أثناء قراءة الإعداد
-  String entered = '', pin = '';
+  String entered = '', pin = '', cashierPin = '';
   bool wrong = false;
   DateTime? leftAt;
   final auth = LocalAuthentication();
@@ -28,12 +34,14 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    lockNow.addListener(_lockIfEnabled);
     _lockIfEnabled();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    lockNow.removeListener(_lockIfEnabled);
     super.dispose();
   }
 
@@ -41,14 +49,18 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     final enabled =
         (await SharedPreferences.getInstance()).getBool(appLockKey) ?? false;
     final saved = enabled ? westernDigits(await AppLockService.getPin()) : '';
+    final cashier =
+        (await SharedPreferences.getInstance()).getString(cashierPinKey) ?? '';
     if (mounted) {
       setState(() {
+        cashierPin = cashier;
+        fingerprint = false;
         pin = saved;
         entered = '';
         locked = enabled;
       });
     }
-    if (!enabled) return;
+    if (!enabled || cashier.isNotEmpty) return;
     try {
       final ready = (await auth.getAvailableBiometrics()).isNotEmpty;
       if (!mounted) return;
@@ -67,7 +79,10 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
         localizedReason: 'افتح التطبيق بالبصمة',
         options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
       );
-      if (ok && mounted) setState(() => locked = false);
+      if (ok && mounted) {
+        isCashier.value = false;
+        setState(() => locked = false);
+      }
     } catch (_) {
     } finally {
       asking = false;
@@ -92,10 +107,15 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
         return;
       }
       entered += key;
-      if (entered.length < pin.length) return;
-      if (entered == pin) {
+      final asCashier = cashierPin.isNotEmpty && entered == cashierPin;
+      if (entered == pin || asCashier) {
+        // لا تبقى شاشات المدير مفتوحة أمام الكاشير
+        if (asCashier) appNavigator.currentState?.popUntil((r) => r.isFirst);
+        isCashier.value = asCashier;
         locked = false;
       } else {
+        final longest = pin.length > cashierPin.length ? pin.length : cashierPin.length;
+        if (entered.length < longest) return;
         wrong = true;
       }
       entered = '';
