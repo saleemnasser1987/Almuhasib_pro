@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -22,6 +23,7 @@ class _LabelScreenState extends State<LabelScreen> {
   int copies = 1, drawing = 0;
   bool busy = false, invert = false;
   String? printer, printerName;
+  Map<String, Object> style = {...labelDefaults};
 
   @override
   void initState() {
@@ -41,7 +43,12 @@ class _LabelScreenState extends State<LabelScreen> {
         columns: ['id', 'name', 'barcode'], where: 'active=1', orderBy: 'name');
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final saved = prefs.getString('label_style');
     setState(() {
+      if (saved != null) {
+        style = {...labelDefaults, ...Map<String, Object>.from(jsonDecode(saved) as Map)};
+      }
+      note.text = prefs.getString('label_note') ?? '';
       products = rows;
       printer = prefs.getString('label_printer');
       printerName = prefs.getString('label_printer_name');
@@ -52,11 +59,55 @@ class _LabelScreenState extends State<LabelScreen> {
   void _say(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
+  Future<void> _set(String key, Object value) async {
+    setState(() => style = {...style, key: value});
+    (await SharedPreferences.getInstance()).setString('label_style', jsonEncode(style));
+    await _draw();
+  }
+
+  Widget _slider(String label, String key, double low, double high, {double step = 1}) {
+    final value = (style[key] as num).toDouble().clamp(low, high);
+    return Row(children: [
+      SizedBox(width: 110, child: Text('$label: ${value.toStringAsFixed(step < 1 ? 1 : 0)}')),
+      Expanded(
+        child: Slider(
+          value: value,
+          min: low,
+          max: high,
+          divisions: ((high - low) / step).round(),
+          onChanged: (v) => _set(key, v),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _toggle(String label, String key) => SwitchListTile(
+      title: Text(label), value: style[key] == true, onChanged: (v) => _set(key, v));
+
+  Future<void> _calibrate() async {
+    if (printer == null) return _say('اختر الطابعة');
+    setState(() => busy = true);
+    try {
+      if (!await _permitted()) return;
+      if (!await PrintBluetoothThermal.connect(macPrinterAddress: printer!)) {
+        throw StateError('تعذر الاتصال بالطابعة');
+      }
+      await PrintBluetoothThermal.writeBytes(calibrationJob(style));
+      await Future<void>.delayed(const Duration(seconds: 4));
+      await PrintBluetoothThermal.disconnect;
+    } catch (e) {
+      if (mounted) _say(e is StateError ? e.message : 'تعذرت المعايرة: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<ui.Image> _render() => renderLabel(
+        style: style,
         store: SettingsRepository.instance.notifier.value.storeNameAr,
         product: '${product!['name']}',
         code: '${product!['barcode']}',
-        note: note.text.trim(),
+        extra: note.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList(),
       );
 
   Future<void> _draw() async {
@@ -136,7 +187,7 @@ class _LabelScreenState extends State<LabelScreen> {
     setState(() => busy = true);
     try {
       if (!await _permitted()) return;
-      final job = await tsplJob(await _render(), copies: copies, invert: invert);
+      final job = await tsplJob(await _render(), style, copies: copies, invert: invert);
       if (!await PrintBluetoothThermal.connect(macPrinterAddress: printer!)) {
         throw StateError('تعذر الاتصال. شغّل الطابعة وأغلق OpenLabel');
       }
@@ -176,14 +227,67 @@ class _LabelScreenState extends State<LabelScreen> {
             const SizedBox(height: 10),
             TextField(
               controller: note,
-              decoration: const InputDecoration(labelText: 'سطر إضافي (مثل: شريحتين رسمي)'),
-              onChanged: (_) => _draw(),
+              maxLines: 3,
+              minLines: 1,
+              decoration: const InputDecoration(
+                  labelText: 'نصوص إضافية، كل سطر على حدة (السعر، الضمان...)'),
+              onChanged: (v) async {
+                (await SharedPreferences.getInstance()).setString('label_note', v);
+                await _draw();
+              },
             ),
             if (preview != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Image.memory(preview!, gaplessPlayback: true),
               ),
+            ExpansionTile(title: const Text('تنسيق الملصق'), children: [
+              DropdownButtonFormField<String>(
+                initialValue: '${style['font']}',
+                key: ValueKey(style['font']),
+                decoration: const InputDecoration(labelText: 'الخط'),
+                items: const [
+                  DropdownMenuItem(value: 'Cairo', child: Text('القاهرة')),
+                  DropdownMenuItem(value: 'sans-serif', child: Text('خط الهاتف')),
+                  DropdownMenuItem(value: 'serif', child: Text('نسخ')),
+                  DropdownMenuItem(value: 'monospace', child: Text('ثابت العرض')),
+                ],
+                onChanged: (v) => _set('font', v!),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'qr', label: Text('رمز QR')),
+                  ButtonSegment(value: 'bars', label: Text('باركود خطي')),
+                ],
+                selected: {'${style['type']}'},
+                onSelectionChanged: (v) => _set('type', v.first),
+              ),
+              _toggle('خط عريض', 'bold'),
+              _toggle('إظهار اسم المحل', 'showStore'),
+              _toggle('إظهار الرمز', 'showCode'),
+              _slider('اسم المحل', 'storeSize', 14, 32),
+              _slider('اسم المنتج', 'productSize', 14, 32),
+              _slider('النصوص', 'noteSize', 14, 30),
+              _slider('حجم الرمز', 'codeSize', 64, 144),
+              TextButton(
+                  onPressed: () async {
+                    style = {...labelDefaults};
+                    await _set('font', 'Cairo');
+                  },
+                  child: const Text('استعادة التنسيق الافتراضي')),
+            ]),
+            ExpansionTile(title: const Text('ضبط الورق والطابعة'), children: [
+              OutlinedButton.icon(
+                onPressed: busy ? null : _calibrate,
+                icon: const Icon(Icons.straighten),
+                label: const Text('معايرة الورق (نفذها أولاً)'),
+              ),
+              _slider('إزاحة رأسية', 'y', -14, 14, step: 0.5),
+              _slider('إزاحة أفقية', 'x', -5, 5, step: 0.5),
+              _slider('الفراغ (ملم)', 'gap', 1, 4, step: 0.5),
+              _slider('الغمقان', 'density', 1, 15),
+            ]),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               IconButton(
                   onPressed: copies > 1 ? () => setState(() => copies--) : null,
